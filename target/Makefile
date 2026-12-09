@@ -1,4 +1,4 @@
-# Build the QNX 8.0 side of kevlens.
+# Build the QNX 8.0 side of kevlens: the exporter and the scenario programs.
 #
 #   source ~/qnx800/qnxsdp-env.sh
 #   make -C target                 # x86_64 (QEMU)
@@ -24,8 +24,10 @@ CFLAGS  ?= -O2 -g
 CFLAGS  += -std=gnu11 -Wall -Wextra -Werror -Iinclude
 OUT     := build/$(ARCH)
 
+SCENARIOS := 01-healthy-loop/healthy_loop
+SCENARIO_BINS := $(addprefix $(OUT)/,$(notdir $(SCENARIOS)))
 
-all: $(OUT)/kevlens-export
+all: $(OUT)/kevlens-export $(SCENARIO_BINS)
 
 $(OUT):
 	mkdir -p $@
@@ -38,6 +40,8 @@ $(OUT)/kl_names.h: export/gen-names.sh | $(OUT)
 $(OUT)/kevlens-export: export/kevlens-export.c include/kevlens.h $(OUT)/kl_names.h | $(OUT)
 	$(CC) $(CFLAGS) -I$(OUT) -o $@ $< -Bstatic -ltraceparser -Bdynamic
 
+$(OUT)/%: ../scenarios/*/%.c include/kevlens.h ../scenarios/common/periodic.h | $(OUT)
+	$(CC) $(CFLAGS) -o $@ $<
 
 clean:
 	rm -rf build
