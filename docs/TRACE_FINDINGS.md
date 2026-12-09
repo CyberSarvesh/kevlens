@@ -65,3 +65,38 @@ into a server, which is the basis of cross-process blocking chains.
 `PROCESS PROCCREATE_NAME` (ppid, pid, name) and `PROCTHREAD_NAME` (pid, tid,
 name) are emitted at trace start for existing processes, so names resolve
 without a separate `pidin` snapshot.
+
+## Capture C-002 · scenario 1 (healthy loop), 6 s
+- **Date:** 2026-12-09, same target as C-001
+- **Command:** `tracelogger -w -s 6 -f /data/kevlens/s1.kev`, then
+  `healthy_loop -n 2000` (SCHED_FIFO 20, period 2000 µs, ~300 µs of work)
+- **Exported on target:** `kevlens-export -o s1.jsonl s1.kev`: 64,376 events in
+  0.49 s, 0 dropped, 0 timestamps rebuilt (the parser's 64-bit clock was
+  always consistent with the low 32 bits)
+
+### Exporter vs traceprinter
+`tools/check-export.py` passed: every thread state, COMM, kernel call, process
+and user event count matches `traceprinter` exactly, and all 13,833 `THRUNNING`
+timestamps are identical.
+
+### Trace-derived timing vs the program's own measurement
+| | kevlens spans (trace) | `ClockCycles()` in the program |
+|---|---|---|
+| mean execution | 427.1 µs | 436.6 µs |
+| max execution | 834.8 µs | 854.9 µs |
+
+The program's own window also contains the two `trace_logi()` calls, so it
+should read slightly longer, and it does (about 10 µs). This suggests each
+`trace_logi()` costs on the order of 5 µs on QEMU/KVM. **That is too large to
+ignore**, and must be measured directly before we publish overhead numbers.
+
+### Observations that shape the analyser
+- `THCREATE` events carry only pid/tid (no priority/policy), even in wide mode.
+- Work calibrated for 300 µs took ~430 µs on average while tracing under QEMU,
+  and up to 835 µs. Virtualisation and tracing both cost time; contracts for
+  QEMU runs need realistic budgets.
+- Start-to-start period of the loop ranged 460–3563 µs (mean 1999.9 µs) even
+  though the loop uses absolute-time `clock_nanosleep()`: one late wake-up is
+  followed by an early-looking next period. Jitter must therefore be measured
+  against the *intended release time*, not only start-to-start, or a single
+  late wake-up is counted twice.
