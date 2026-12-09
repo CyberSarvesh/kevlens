@@ -62,7 +62,7 @@ HTML, Perfetto, JSON and JUnit output with CI-friendly exit codes.
 ### Capture runner
 - Needs root (tracelogger requirement). Checks this up front and explains the fix.
 - Modes: fixed duration, ring buffer, stream-to-stdout.
-- **UNVERIFIED:** exact tracelogger flags in 8.0. Will be confirmed with `use tracelogger` on the image.
+- tracelogger 8.0 flags (from `use tracelogger` on target): `-w` wide, `-s <sec>` timed, `-f <file>` (`-` streams to stdout, a FIFO also works), `-r` ring, `-c` continuous, `-n` iterations, `-F <n>` class filtering, `-k`/`-b` buffer counts, `-S` max file size.
 
 ### Exporter
 - Native QNX C program linked against `libtraceparser`. This is the reference path.
@@ -76,8 +76,8 @@ HTML, Perfetto, JSON and JUnit output with CI-friendly exit codes.
 
 | # | Question | Status |
 |---|---|---|
-| Q1 | tracelogger captures thread state, priority and message-passing events on our QEMU image as root | UNVERIFIED |
+| Q1 | tracelogger captures thread state, priority and message-passing events on our QEMU image as root | VERIFIED (capture C-001, see TRACE_FINDINGS.md) |
 | Q2 | libtraceparser available and links on target; usable on host? | PARTLY: SDP 8.0 ships `libtraceparser.{a,so}` only under `target/qnx/{x86_64,aarch64le}/usr/lib` (no host build); header is `usr/include/sys/traceparser.h`. Host does ship a `traceprinter` binary (`host/linux/x86_64/usr/bin`). Linking still to be tested. |
-| Q3 | Which kernel events show priority changes (inheritance boosts) and mutex / semaphore / message-passing blocking | UNVERIFIED |
+| Q3 | Which kernel events show priority changes (inheritance boosts) and mutex / semaphore / message-passing blocking | PARTLY: blocking states, sync calls and COMM events confirmed in C-001. Inheritance boosts and `THSEND` not yet observed; scenarios 4 and 5 will test them |
 | Q4 | What the QNX Everywhere licence allows for CI | UNVERIFIED |
-| Q5 | Clock source and resolution of trace timestamps on QEMU vs Pi 5 | UNVERIFIED |
+| Q5 | Clock source and resolution of trace timestamps on QEMU vs Pi 5 | PARTLY: timestamps are cycle counts, 3,144,767,092 per second on QEMU/KVM (C-001). Accuracy under virtualisation not yet measured |

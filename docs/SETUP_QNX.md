@@ -36,20 +36,29 @@ sudo usermod -aG kvm "$USER"
 ls -l /dev/kvm && id | grep -q kvm && echo "kvm ok"
 ```
 
-## 4. Build and boot a QEMU image (verify)
+## 4. Build and boot a QEMU image (verified 2026-12-09)
 ```sh
 source ~/qnx800/qnxsdp-env.sh
+# A key without a passphrase, used only for this local VM, so scripts can log in.
+ssh-keygen -q -t ed25519 -N "" -f ~/.ssh/qnx_vm_ed25519
 mkdir -p ~/qnx-images/x86_64 && cd ~/qnx-images/x86_64
-mkqnximage --help            # confirm options before relying on any
-mkqnximage --type=qemu --arch=x86_64 --run
+mkqnximage --noprompt --type=qemu --arch=x86_64 --cpu=2 --ram=1G     --hostname=deadline-qemu --ssh-ident=$HOME/.ssh/qnx_vm_ed25519.pub
+```
+`mkqnximage --run` needs a host network bridge (bridge-utils and sudo). Our
+launcher uses QEMU user-mode networking instead and needs no root:
+```sh
+~/deadline/tools/qemu-run.sh -d          # boots in the background, about 25 s
+ssh -i ~/.ssh/qnx_vm_ed25519 -p 2222     -o UserKnownHostsFile=~/qnx-images/x86_64/local/ssh-ident root@localhost
 ```
 
-## 5. First capture (the Day-1 checkpoint)
+## 5. First capture (verified 2026-12-09)
 On the target, as root:
 ```sh
-use tracelogger              # record the real 8.0 options in ARCHITECTURE.md
-tracelogger -w -s 5 -f /tmp/first.kev    # wide mode, 5 s   (verify flags)
-traceprinter -f /tmp/first.kev | head -100
+tracelogger -w -s 3 -f /data/first.kev
 ```
-Copy `first.kev` back to the host. That one file settles questions Q1, Q3 and
-Q5 in [ARCHITECTURE.md](ARCHITECTURE.md).
+On the host:
+```sh
+scp -i ~/.ssh/qnx_vm_ed25519 -P 2222     -o UserKnownHostsFile=~/qnx-images/x86_64/local/ssh-ident root@localhost:/data/first.kev .
+traceprinter -f first.kev | less        # host traceprinter ships with SDP 8.0
+```
+What this capture contains is written up in [TRACE_FINDINGS.md](TRACE_FINDINGS.md).
