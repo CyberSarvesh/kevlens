@@ -53,9 +53,9 @@ HTML, Perfetto, JSON and JUnit output with CI-friendly exit codes.
 ## Components
 
 ### Instrumentation library (`kevlens.h`)
-- Emits user events in the `_NTO_TRACE_USER` class. Event IDs and payload
-  layout will be defined in `docs/EVENT_SCHEMA.md` once the encoding is
-  confirmed on a real trace.
+- Emits user events in the `_NTO_TRACE_USER` class via `trace_logi()` /
+  `trace_nlogf()`: event numbers `KEVLENS_EVENT_BASE`+0..3 (default 0x3c0) for
+  name, begin, end and mark. Layout: [EVENT_SCHEMA.md](EVENT_SCHEMA.md).
 - `KEVLENS_DISABLE` makes every macro compile to nothing.
 - Overhead is measured on target and published (no number is quoted until measured).
 
@@ -65,7 +65,9 @@ HTML, Perfetto, JSON and JUnit output with CI-friendly exit codes.
 - tracelogger 8.0 flags (from `use tracelogger` on target): `-w` wide, `-s <sec>` timed, `-f <file>` (`-` streams to stdout, a FIFO also works), `-r` ring, `-c` continuous, `-n` iterations, `-F <n>` class filtering, `-k`/`-b` buffer counts, `-S` max file size.
 
 ### Exporter
-- Native QNX C program linked against `libtraceparser`. This is the reference path.
+- Native QNX C program linked statically against `libtraceparser.a` (the
+  image ships no shared copy). Output schema: [EVENT_SCHEMA.md](EVENT_SCHEMA.md).
+  Verified against `traceprinter` with `tools/check-export.py`.
 - SDP 8.0 ships `libtraceparser` for the target only (checked 2026-12-09), so the on-target exporter is the only libtraceparser path. The host-side `traceprinter` is a possible cross-check.
 
 ### Host analyser
