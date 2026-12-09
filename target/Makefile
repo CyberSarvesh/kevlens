@@ -1,0 +1,45 @@
+# Build the QNX 8.0 side of kevlens.
+#
+#   source ~/qnx800/qnxsdp-env.sh
+#   make -C target                 # x86_64 (QEMU)
+#   make -C target ARCH=aarch64le  # Raspberry Pi 5
+#
+# Outputs go to target/build/<arch>/.
+
+ARCH ?= x86_64
+ifeq ($(ARCH),x86_64)
+  QCC_TARGET := gcc_ntox86_64
+else ifeq ($(ARCH),aarch64le)
+  QCC_TARGET := gcc_ntoaarch64le
+else
+  $(error ARCH must be x86_64 or aarch64le)
+endif
+
+ifndef QNX_TARGET
+  $(error QNX_TARGET is not set. Run: source ~/qnx800/qnxsdp-env.sh)
+endif
+
+CC      := qcc -V$(QCC_TARGET)
+CFLAGS  ?= -O2 -g
+CFLAGS  += -std=gnu11 -Wall -Wextra -Werror -Iinclude
+OUT     := build/$(ARCH)
+
+
+all: $(OUT)/kevlens-export
+
+$(OUT):
+	mkdir -p $@
+
+$(OUT)/kl_names.h: export/gen-names.sh | $(OUT)
+	sh export/gen-names.sh $@
+
+# Static link against libtraceparser.a: the QNX image does not ship the shared
+# library, and this avoids copying QNX libraries onto the target.
+$(OUT)/kevlens-export: export/kevlens-export.c include/kevlens.h $(OUT)/kl_names.h | $(OUT)
+	$(CC) $(CFLAGS) -I$(OUT) -o $@ $< -Bstatic -ltraceparser -Bdynamic
+
+
+clean:
+	rm -rf build
+
+.PHONY: all clean
