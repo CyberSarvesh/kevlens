@@ -41,3 +41,12 @@ never contains SDP binaries, licence files, QNX headers or built QEMU images
 (enforced by `.gitignore`). Hosted CI runs only the host-side analyser against
 golden traces; anything that needs the SDP runs on a self-hosted runner owned
 by a licensed user. Exact licence terms are to be checked before designing CI (ARCHITECTURE Q4).
+
+## D-005 · Project name: kevlens
+**Date:** 2026-12-09 · **Status:** accepted
+
+The working title "Deadline" clashed on PyPI (`deadline` is the AWS Deadline
+Cloud client), as did `punctual` and `tardy`. "kevlens" refers to QNX's `.kev`
+trace files, is free on PyPI, and keeps the QNX trademark out of the product
+name (we describe it as a tool *for* QNX). Package, CLI and header share the
+name: `kevlens`, `kevlens.h`, `kevlens-capture`, `kevlens-export`.

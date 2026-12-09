@@ -12,13 +12,13 @@
 #   IMAGE_DIR   directory mkqnximage was run in (default: ~/qnx-images/x86_64)
 #
 # Environment:
-#   DEADLINE_SSH_PORT  host port forwarded to target port 22 (default 2222)
+#   KEVLENS_SSH_PORT  host port forwarded to target port 22 (default 2222)
 set -euo pipefail
 
 background=0
 if [[ "${1:-}" == "-d" ]]; then background=1; shift; fi
 image_dir="${1:-$HOME/qnx-images/x86_64}"
-ssh_port="${DEADLINE_SSH_PORT:-2222}"
+ssh_port="${KEVLENS_SSH_PORT:-2222}"
 
 die() { echo "qemu-run: $*" >&2; exit 1; }
 

@@ -1,6 +1,6 @@
-# Deadline: timing tests for QNX 8.0
+# kevlens: timing tests for QNX 8.0
 
-> Unit tests check that your code is correct. Deadline checks that it's on time,
+> Unit tests check that your code is correct. kevlens checks that it's on time,
 > on every commit, on QNX.
 
 **Status:** early development (QNX Global Hackathon, December 2026). Nothing

@@ -7,7 +7,7 @@
 
 ## One-paragraph summary
 
-Deadline turns the QNX 8.0 kernel trace into automated, explainable timing
+kevlens turns the QNX 8.0 kernel trace into automated, explainable timing
 tests. Code under test is marked with a tiny header-only library that emits
 `_NTO_TRACE_USER` events. A capture runner on the target drives `tracelogger`
 around the program under test. A native exporter built on QNX's own
@@ -21,16 +21,16 @@ HTML, Perfetto, JSON and JUnit output with CI-friendly exit codes.
 ```
  ┌──────────────────────────── QNX 8.0 target (QEMU x86_64 / Pi 5) ─────────────────────────────┐
  │                                                                                              │
- │  program under test ──(deadline.h → TraceEvent/_NTO_TRACE_USER)──┐                           │
+ │  program under test ──(kevlens.h → TraceEvent/_NTO_TRACE_USER)──┐                            │
  │                                                                  ▼                           │
- │  deadline-capture ──configures classes/filters──► instrumented procnto ──► tracelogger ──► run.kev
+ │  kevlens-capture ──configures classes/filters──► instrumented procnto ──► tracelogger ──► run.kev
  │                                                                                              │
- │  deadline-export (libtraceparser) ◄── run.kev                                                │
+ │  kevlens-export (libtraceparser) ◄── run.kev                                                 │
  │          │                                                                                   │
  └──────────┼───────────────────────────────────────────────────────────────────────────────────┘
-            ▼  run.jsonl (Deadline event schema vN)
+            ▼  run.jsonl (kevlens event schema vN)
  ┌──────────────────────────── Host (Linux / macOS / Windows) ──────────────────────────────────┐
- │  deadline (Python CLI)                                                                       │
+ │  kevlens (Python CLI)                                                                        │
  │    model:     threads, processes, channels, sync objects, per-CPU timeline                   │
  │    analyses:  contracts · inversion/inheritance · blocking chains · regression · stress      │
  │    outputs:   terminal · report.html · perfetto trace · results.json · junit.xml · evidence  │
@@ -41,22 +41,22 @@ HTML, Perfetto, JSON and JUnit output with CI-friendly exit codes.
 
 | Path | What | Runs on |
 |---|---|---|
-| `target/include/deadline.h` | Header-only instrumentation library (C, C++-compatible) | QNX |
-| `target/capture/` | `deadline-capture` runner (wraps tracelogger) | QNX |
-| `target/export/` | `deadline-export`, `.kev` → JSONL via libtraceparser | QNX |
+| `target/include/kevlens.h` | Header-only instrumentation library (C, C++-compatible) | QNX |
+| `target/capture/` | `kevlens-capture` runner (wraps tracelogger) | QNX |
+| `target/export/` | `kevlens-export`, `.kev` → JSONL via libtraceparser | QNX |
 | `target/stress/` | Interference generators (CPU, memory, threads, message storms) | QNX |
 | `scenarios/NN-name/` | Sample programs that each cause one timing problem + expected result | QNX |
-| `host/deadline/` | Python package: model, analyses, outputs, CLI | Host |
+| `host/kevlens/` | Python package: model, analyses, outputs, CLI | Host |
 | `tests/golden/` | Real `.kev` + exported `.jsonl` captures with hand-checked expectations | Host |
 | `docs/` | Architecture, decisions, QNX evidence list, setup, codelab | — |
 
 ## Components
 
-### Instrumentation library (`deadline.h`)
+### Instrumentation library (`kevlens.h`)
 - Emits user events in the `_NTO_TRACE_USER` class. Event IDs and payload
   layout will be defined in `docs/EVENT_SCHEMA.md` once the encoding is
   confirmed on a real trace.
-- `DEADLINE_DISABLE` makes every macro compile to nothing.
+- `KEVLENS_DISABLE` makes every macro compile to nothing.
 - Overhead is measured on target and published (no number is quoted until measured).
 
 ### Capture runner

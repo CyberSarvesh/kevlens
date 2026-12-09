@@ -47,7 +47,7 @@ mkqnximage --noprompt --type=qemu --arch=x86_64 --cpu=2 --ram=1G     --hostname=
 `mkqnximage --run` needs a host network bridge (bridge-utils and sudo). Our
 launcher uses QEMU user-mode networking instead and needs no root:
 ```sh
-~/deadline/tools/qemu-run.sh -d          # boots in the background, about 25 s
+tools/qemu-run.sh -d     # from the repo root; boots in the background, about 25 s
 ssh -i ~/.ssh/qnx_vm_ed25519 -p 2222     -o UserKnownHostsFile=~/qnx-images/x86_64/local/ssh-ident root@localhost
 ```
 
