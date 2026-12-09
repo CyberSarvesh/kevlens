@@ -66,7 +66,7 @@ HTML, Perfetto, JSON and JUnit output with CI-friendly exit codes.
 
 ### Exporter
 - Native QNX C program linked against `libtraceparser`. This is the reference path.
-- **UNVERIFIED:** whether `libtraceparser` is also shipped for the host in SDP 8.0.
+- SDP 8.0 ships `libtraceparser` for the target only (checked 2026-12-09), so the on-target exporter is the only libtraceparser path. The host-side `traceprinter` is a possible cross-check.
 
 ### Host analyser
 - Python ≥ 3.10, installable with `pipx`. See D-002.
@@ -77,7 +77,7 @@ HTML, Perfetto, JSON and JUnit output with CI-friendly exit codes.
 | # | Question | Status |
 |---|---|---|
 | Q1 | tracelogger captures thread state, priority and message-passing events on our QEMU image as root | UNVERIFIED |
-| Q2 | libtraceparser available and links on target; usable on host? | UNVERIFIED |
+| Q2 | libtraceparser available and links on target; usable on host? | PARTLY: SDP 8.0 ships `libtraceparser.{a,so}` only under `target/qnx/{x86_64,aarch64le}/usr/lib` (no host build); header is `usr/include/sys/traceparser.h`. Host does ship a `traceprinter` binary (`host/linux/x86_64/usr/bin`). Linking still to be tested. |
 | Q3 | Which kernel events show priority changes (inheritance boosts) and mutex / semaphore / message-passing blocking | UNVERIFIED |
 | Q4 | What the QNX Everywhere licence allows for CI | UNVERIFIED |
 | Q5 | Clock source and resolution of trace timestamps on QEMU vs Pi 5 | UNVERIFIED |

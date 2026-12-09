@@ -4,7 +4,8 @@ Working notes for the development setup. They will turn into the README
 quickstart once every step has been run end to end. Steps marked **(verify)**
 have not been run yet on this project.
 
-Host used: Windows 11 → WSL2 → Ubuntu 22.04. Everything below runs inside the
+Host used: Windows 11 → WSL2 → Ubuntu 22.04.
+Installed: QNX Software Center 2.0.4 (build 202501021438) and SDP 8.0 package `com.qnx.qnx800` 8.0 Build 141 at `~/qnx800`; toolchain GCC 12.2.0 (`gcc_ntox86_64`, `gcc_ntoaarch64le`). Everything below runs inside the
 Ubuntu shell unless noted.
 
 ## 1. Licence and installer (done by you, in a browser)
