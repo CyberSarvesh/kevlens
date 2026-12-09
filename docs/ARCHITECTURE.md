@@ -1,0 +1,83 @@
+# Architecture
+
+> Living document. Updated as decisions are made; see [DECISIONS.md](DECISIONS.md)
+> for the reasoning behind each choice. Anything marked **UNVERIFIED** has not
+> yet been confirmed against the QNX SDP 8.0 docs *and* a real capture, and must
+> not be relied on by analysis code until it is.
+
+## One-paragraph summary
+
+Deadline turns the QNX 8.0 kernel trace into automated, explainable timing
+tests. Code under test is marked with a tiny header-only library that emits
+`_NTO_TRACE_USER` events. A capture runner on the target drives `tracelogger`
+around the program under test. A native exporter built on QNX's own
+`libtraceparser` converts the `.kev` file into a documented JSON Lines stream.
+A cross-platform Python analyser checks that stream against YAML timing
+contracts, reconstructs blocking chains across processes, and writes terminal,
+HTML, Perfetto, JSON and JUnit output with CI-friendly exit codes.
+
+## Data flow
+
+```
+ ┌──────────────────────────── QNX 8.0 target (QEMU x86_64 / Pi 5) ─────────────────────────────┐
+ │                                                                                              │
+ │  program under test ──(deadline.h → TraceEvent/_NTO_TRACE_USER)──┐                           │
+ │                                                                  ▼                           │
+ │  deadline-capture ──configures classes/filters──► instrumented procnto ──► tracelogger ──► run.kev
+ │                                                                                              │
+ │  deadline-export (libtraceparser) ◄── run.kev                                                │
+ │          │                                                                                   │
+ └──────────┼───────────────────────────────────────────────────────────────────────────────────┘
+            ▼  run.jsonl (Deadline event schema vN)
+ ┌──────────────────────────── Host (Linux / macOS / Windows) ──────────────────────────────────┐
+ │  deadline (Python CLI)                                                                       │
+ │    model:     threads, processes, channels, sync objects, per-CPU timeline                   │
+ │    analyses:  contracts · inversion/inheritance · blocking chains · regression · stress      │
+ │    outputs:   terminal · report.html · perfetto trace · results.json · junit.xml · evidence  │
+ └──────────────────────────────────────────────────────────────────────────────────────────────┘
+```
+
+## Repository layout (planned)
+
+| Path | What | Runs on |
+|---|---|---|
+| `target/include/deadline.h` | Header-only instrumentation library (C, C++-compatible) | QNX |
+| `target/capture/` | `deadline-capture` runner (wraps tracelogger) | QNX |
+| `target/export/` | `deadline-export`, `.kev` → JSONL via libtraceparser | QNX |
+| `target/stress/` | Interference generators (CPU, memory, threads, message storms) | QNX |
+| `scenarios/NN-name/` | Sample programs that each cause one timing problem + expected result | QNX |
+| `host/deadline/` | Python package: model, analyses, outputs, CLI | Host |
+| `tests/golden/` | Real `.kev` + exported `.jsonl` captures with hand-checked expectations | Host |
+| `docs/` | Architecture, decisions, QNX evidence list, setup, codelab | — |
+
+## Components
+
+### Instrumentation library (`deadline.h`)
+- Emits user events in the `_NTO_TRACE_USER` class. Event IDs and payload
+  layout will be defined in `docs/EVENT_SCHEMA.md` once the encoding is
+  confirmed on a real trace.
+- `DEADLINE_DISABLE` makes every macro compile to nothing.
+- Overhead is measured on target and published (no number is quoted until measured).
+
+### Capture runner
+- Needs root (tracelogger requirement). Checks this up front and explains the fix.
+- Modes: fixed duration, ring buffer, stream-to-stdout.
+- **UNVERIFIED:** exact tracelogger flags in 8.0. Will be confirmed with `use tracelogger` on the image.
+
+### Exporter
+- Native QNX C program linked against `libtraceparser`. This is the reference path.
+- **UNVERIFIED:** whether `libtraceparser` is also shipped for the host in SDP 8.0.
+
+### Host analyser
+- Python ≥ 3.10, installable with `pipx`. See D-002.
+- Pure functions over an immutable event model, so every analysis can be golden-tested on recorded traces.
+
+## Open questions (must be settled with a real capture)
+
+| # | Question | Status |
+|---|---|---|
+| Q1 | tracelogger captures thread state, priority and message-passing events on our QEMU image as root | UNVERIFIED |
+| Q2 | libtraceparser available and links on target; usable on host? | UNVERIFIED |
+| Q3 | Which kernel events show priority changes (inheritance boosts) and mutex / semaphore / message-passing blocking | UNVERIFIED |
+| Q4 | What the QNX Everywhere licence allows for CI | UNVERIFIED |
+| Q5 | Clock source and resolution of trace timestamps on QEMU vs Pi 5 | UNVERIFIED |

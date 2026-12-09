@@ -1,0 +1,5 @@
+# Scripts and sources run on QNX and Linux: always LF, regardless of host OS.
+* text=auto eol=lf
+*.kev binary
+*.png binary
+*.pdf binary
