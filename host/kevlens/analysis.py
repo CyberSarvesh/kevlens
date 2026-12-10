@@ -14,6 +14,8 @@ METRIC_LABELS = {
     "start_latency": "start latency",
     "response": "response time",
     "period": "period",
+    "tick_wait": "  to clock tick",
+    "after_tick": "  after tick",
 }
 
 
@@ -139,7 +141,13 @@ def analyze(tr: Trace, contracts: Contracts | None, allow_drops: bool = False) -
         c = contracts.for_section(sid, sec.name) if contracts else None
         apply_releases(tr, sec, c.period_us if c else None, c.deadline_us if c else None)
         sr = SectionResult(sec, c)
-        for metric in ("exec", "start_latency", "response"):
+        from .ticks import split as tick_split
+
+        if sec.has_releases and tick_split(tr, sec) >= 0.9 * len(sec.instances):
+            metrics = ("exec", "start_latency", "tick_wait", "after_tick", "response")
+        else:
+            metrics = ("exec", "start_latency", "response")
+        for metric in metrics:
             s = stat(sec.values(metric))
             if s:
                 sr.stats[metric] = s

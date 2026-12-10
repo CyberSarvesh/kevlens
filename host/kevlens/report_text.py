@@ -50,7 +50,7 @@ def _section(out, st: Style, rr: RunResult, sr: SectionResult, worst: int) -> No
         print(st.dim(f"      {len(sec.instances):,} executions on {threads}{per}"), file=out)
     if sr.stats:
         print(st.dim(f"      {'':<16}{'p50':>11}{'p99':>11}{'max':>11}"), file=out)
-        for m in ("exec", "start_latency", "response", "period"):
+        for m in ("exec", "start_latency", "tick_wait", "after_tick", "response", "period"):
             s = sr.stats.get(m)
             if s:
                 print(f"      {METRIC_LABELS[m]:<16}{fmt_us(s.p50):>11}{fmt_us(s.p99):>11}{fmt_us(s.max):>11}",

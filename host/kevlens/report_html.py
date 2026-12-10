@@ -189,7 +189,7 @@ def _section(rr: RunResult, sr: SectionResult) -> str:
     if sr.stats:
         o.append('<h3>Distribution</h3><table><tr><th></th><th>n</th><th>min</th><th>p50</th><th>p90</th>'
                  '<th>p99</th><th>p99.9</th><th>max</th><th>mean</th></tr>')
-        for m in ("exec", "start_latency", "response", "period"):
+        for m in ("exec", "start_latency", "tick_wait", "after_tick", "response", "period"):
             s = sr.stats.get(m)
             if s:
                 o.append(f"<tr><td>{METRIC_LABELS[m]}</td><td>{s.n:,}</td>" + "".join(

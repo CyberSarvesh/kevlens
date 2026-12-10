@@ -28,7 +28,8 @@ release         when execution k was *meant* to start. If the program calls
                 Release-based latency counts a late wake-up once, where
                 start-to-start periods would count it twice (once too long,
                 once too short).
-start_latency   begin - release.
+start_latency   begin - release. Split by ticks.py into tick_wait (release
+                to the clock tick that woke the thread) and after_tick.
 response        end - release. Compared against the deadline.
 
 Without a period, release is taken to be the begin, so response == exec.
@@ -62,6 +63,8 @@ class Instance:
     start_latency_us: float | None = None
     response_us: float | None = None
     missed: bool = False
+    tick_wait_us: float | None = None    # release -> clock tick that woke the thread (ticks.py)
+    after_tick_us: float | None = None   # that tick -> begin
 
 
 @dataclass
@@ -128,6 +131,8 @@ class Section:
             return [i.start_latency_us for i in self.instances if i.start_latency_us is not None]
         if metric == "response":
             return [i.response_us for i in self.instances if i.response_us is not None]
+        if metric in ("tick_wait", "after_tick"):
+            return [getattr(i, metric + "_us") for i in self.instances if getattr(i, metric + "_us") is not None]
         if metric == "period":
             b = sorted(i.begin for i in self.instances)
             return [(y - x) for x, y in zip(b, b[1:])]  # cycles; converted by caller

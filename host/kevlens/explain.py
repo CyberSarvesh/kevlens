@@ -152,7 +152,10 @@ def cause_text(cause: str) -> str:
 def describe(tr: Trace, inst, bd: Breakdown) -> str:
     parts = []
     if bd.late_wakeup_us >= 1:
-        parts.append(f"still asleep {bd.late_wakeup_us:.0f} µs after its release")
+        tick = ""
+        if inst.tick_wait_us is not None and inst.tick_wait_us >= 1:
+            tick = f" ({inst.tick_wait_us:.0f} µs of it until the clock tick that woke it)"
+        parts.append(f"still asleep {bd.late_wakeup_us:.0f} µs after its release{tick}")
     if bd.cpu_wait_us >= 1:
         who = ""
         if bd.ran_instead:

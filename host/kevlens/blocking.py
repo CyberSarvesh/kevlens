@@ -253,22 +253,19 @@ def describe_wait(tr: Trace, w: Wait, lo: int | None = None, hi: int | None = No
     return s
 
 
-_BASE: dict[tuple[int, ThreadKey], int | None] = {}
-
-
 def base_prio(tr: Trace, key: ThreadKey) -> int | None:
     """A thread's usual priority: the one it spent most time at.
 
     Not the priority just before a wait: with inheritance, the kernel logs
     the holder's boost a moment before the waiter's MUTEX state."""
-    ck = (id(tr), key)
-    if ck not in _BASE:
+    cache = tr.__dict__.setdefault("_base_prio", {})
+    if key not in cache:
         tally: Counter = Counter()
         for s in tr.segments().get(key, []):
             if s.prio is not None:
                 tally[s.prio] += s.end - s.start
-        _BASE[ck] = tally.most_common(1)[0][0] if tally else None
-    return _BASE[ck]
+        cache[key] = tally.most_common(1)[0][0] if tally else None
+    return cache[key]
 
 
 def _holder_prio(tr: Trace, w: Wait) -> int | None:
