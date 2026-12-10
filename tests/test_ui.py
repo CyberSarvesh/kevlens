@@ -1,0 +1,87 @@
+"""kevlens ui: the JSON the page draws must match the analysis exactly."""
+import json
+import threading
+import urllib.request
+from http.server import ThreadingHTTPServer
+
+import pytest
+
+from kevlens.ui.server import demo_runs, diff, execution, make_handler, run_summary, timeline, wait_target
+
+
+@pytest.fixture(scope="module")
+def runs():
+    rs = {r.id: r for r in demo_runs()}
+    assert "c004-prio-inversion-none" in rs and "c007-healthy-loop-base" in rs
+    return rs
+
+
+def test_summary_carries_every_execution(runs):
+    s = run_summary(runs["c004-prio-inversion-none"])
+    assert not s["passed"] and s["trace"]["events"] == 33_711
+    hi = next(x for x in s["sections"] if x["name"] == "high_ctrl")
+    assert hi["status"] == "FAIL" and len(hi["x"]["seq"]) == 250
+    assert sum(hi["x"]["missed"]) == 216
+    assert {c for c, m in zip(hi["x"]["cause"], hi["x"]["missed"]) if m} == {"priority_inversion"}
+    assert s["inversions"]["count"] == 227
+    pi = next(r for r in s["rules"] if r["key"] == "priority_inversion")
+    assert not pi["passed"] and round(pi["measured"], 3) == 15605.061
+
+
+def test_worst_inversion_opens_the_execution_it_delayed(runs):
+    run = runs["c004-prio-inversion-none"]
+    worst = run_summary(run)["inversions"]["worst"][0]
+    assert wait_target(run, worst["n"]) == {"section": "high_ctrl", "seq": 194}
+    ex = execution(run, "high_ctrl", 194)
+    assert ex["numbers"]["missed"] and round(ex["numbers"]["response"]) == 19027
+    assert ex["text"].startswith("#194 (19027 µs)")
+    assert ex["cause"] == "priority inversion"
+    (w,) = ex["waits"]
+    assert w["kind"] == "mutex" and w["protocol"] == "none"
+    assert ex["threads"][w["holder"]]["name"] == "low"
+    assert [ex["threads"][c["id"]]["name"] for c in w["culprits"]][0] == "med"
+    why = {ex["threads"][l["id"]]["name"]: l["why"] for l in ex["lanes"]}
+    assert why["high"] == "focus" and why["low"] == "holder" and why["med"] == "ran instead"
+    # every lane segment lies inside the window, in order
+    for ln in ex["lanes"]:
+        assert all(ex["lo"] <= s <= e <= ex["hi"] for s, e, *_ in ln["segs"])
+    m = ex["marks"]
+    assert m["release"] < m["tick"] < m["begin"] < m["deadline"] < m["end"]
+
+
+def test_inheritance_shows_the_boost(runs):
+    run = runs["c004-prio-inversion-inherit"]
+    s = run_summary(run)
+    hi = next(x for x in s["sections"] if x["name"] == "high_ctrl")
+    worst = max(zip(hi["x"]["response"], hi["x"]["seq"]))[1]
+    ex = execution(run, "high_ctrl", worst)
+    (w,) = [w for w in ex["waits"] if w["kind"] == "mutex"]
+    assert w["boosted_to"] == 30 and w["holder_prio"] == 10 and not w["culprits"]
+    holder = next(l for l in ex["lanes"] if l["id"] == w["holder"])
+    assert any(st == "RUNNING" and pr == 30 for _, _, st, pr, _ in holder["segs"])
+
+
+def test_message_chain_lists_both_servers(runs):
+    ex = execution(runs["c006-msg-chain-fixed"], "ctrl_request", 216)
+    w = ex["waits"][0]
+    names = [ex["threads"][w["holder"]]["name"]] + [ex["threads"][c["id"]]["name"] for c in w["chain"]]
+    assert names == ["gateway", "worker"]
+
+
+def test_timeline_is_exact_when_zoomed_and_columns_when_not(runs):
+    run = runs["c004-prio-inversion-none"]
+    whole = timeline(run, 0, 1e12, 600)
+    assert any("cols" in c for c in whole["cpus"].values())
+    for c in whole["cpus"].values():
+        if "cols" in c:
+            assert len(c["cols"]) == 600 and all(0 <= b <= 1.001 for b in c["busy"])
+    zoom = timeline(run, 3_066_000, 3_087_000, 1200)
+    assert all("runs" in c for c in zoom["cpus"].values())
+    assert any(e[:2] == ["high_ctrl", 194] and e[4] == 1 for e in zoom["execs"])
+
+
+def test_diff_matches_kevlens_diff(runs):
+    d = diff(runs, "c007-healthy-loop-base", "c007-healthy-loop-w450", "c007-healthy-loop-base-again")
+    assert d["regressed"] and d["sections"][0]["reasons"][0].startswith("execution time p50 352.6 µs → 542.3 µs")
+    assert not diff(runs, "c007-healthy-loop-base", "c007-healthy-loop-base-again", None)["regressed"]
+

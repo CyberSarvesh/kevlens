@@ -108,6 +108,15 @@ def build_parser() -> argparse.ArgumentParser:
     run.add_argument("command", nargs=argparse.REMAINDER, help="-- program and arguments to run on the target")
     run.set_defaults(func=cmd_run)
 
+    ui = sub.add_parser("ui", help="explore traces in the browser: misses, blocking chains, CPU timeline, diffs")
+    ui.add_argument("traces", nargs="*", metavar="TRACE",
+                    help="traces to open (default with no traces: the golden demo captures)")
+    ui.add_argument("-c", "--contracts", metavar="YAML", help="contract file for the traces given")
+    ui.add_argument("--demo", action="store_true", help="also open the golden captures of the scenarios")
+    ui.add_argument("--port", type=int, default=8765, help="port on 127.0.0.1 (default 8765, 0 for any)")
+    ui.add_argument("--no-open", action="store_true", help="do not open a browser")
+    ui.set_defaults(func=cmd_ui)
+
     ini = sub.add_parser("init", help="write a starter kevlens.yaml contract file")
     ini.add_argument("path", nargs="?", default="kevlens.yaml")
     ini.add_argument("--force", action="store_true", help="overwrite an existing file")
@@ -259,6 +268,29 @@ def cmd_info(args) -> int:
     else:
         print("  sections   none (the program was not instrumented with kevlens.h)")
     return EXIT_PASS
+
+
+def cmd_ui(args) -> int:
+    from pathlib import Path
+
+    from .ui.server import Run, demo_runs, serve
+
+    runs = []
+    contract = Path(args.contracts) if args.contracts else (Path("kevlens.yaml") if Path("kevlens.yaml").exists() else None)
+    if contract is not None and not contract.exists():
+        raise KevlensError(f"contract file not found: {contract}")
+    for t in args.traces:
+        p = Path(t)
+        if not p.exists():
+            raise KevlensError(f"trace not found: {t}")
+        stem = p.name.split(".")[0]
+        rid = stem if stem not in {r.id for r in runs} else f"{stem}-{len(runs)}"
+        runs.append(Run(rid, stem, p, contract))
+    if args.demo or not args.traces:
+        runs += demo_runs()
+    if not runs:
+        raise KevlensError("no traces to open", "pass a trace, or run from a clone of the repository for --demo")
+    return serve(runs, port=args.port, open_browser=not args.no_open)
 
 
 def main(argv: list[str] | None = None) -> int:
