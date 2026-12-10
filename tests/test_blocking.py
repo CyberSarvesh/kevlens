@@ -3,7 +3,7 @@ import pytest
 import yaml
 
 from kevlens.analysis import analyze
-from kevlens.blocking import find_waits
+from kevlens.blocking import describe_wait, find_waits
 from kevlens.contracts import parse
 from kevlens.errors import ContractError
 from synth import TraceBuilder
@@ -146,3 +146,67 @@ def test_reports_include_inversions():
     assert pi["count"] == 1 and pi["worst"][0]["holder"].endswith("low")
     assert pi["worst"][0]["ran_instead"][0]["prio"] == 20
     assert "Priority inversion" in render(rr)
+
+
+def chain(fixed: bool):
+    """client -> gateway -> worker; with a fixed-priority worker channel the
+    prio 20 hog preempts the prio 10 worker for 750 us."""
+    P = 500
+    CL, GW, WK, HOG = (P, 1), (P, 3), (P, 2), (P, 4)
+    b = TraceBuilder(pid=P, tid=1, name="msg_chain")
+    for key, n in ((CL, "client"), (GW, "gateway"), (WK, "worker"), (HOG, "hog")):
+        b.add(0, "tn", p=P, tid=key[1], n=n)
+    th(b, 1, WK, "RUNNING", 10)
+    b.add(5, "rm", c=0, rcvid=1, p=P)          # an older message with the same rcvid
+    th(b, 6, WK, "RECEIVE", 10)
+    th(b, 6, GW, "RECEIVE", 15)
+    th(b, 10, CL, "RUNNING", 30)
+    b.add(10, "sm", c=0, rcvid=1, p=P)
+    th(b, 11, CL, "REPLY", 30)
+    th(b, 11, GW, "RUNNING", 30)
+    b.add(12, "rm", c=0, rcvid=1, p=P)
+    b.add(50, "sm", c=0, rcvid=9, p=P)
+    th(b, 51, WK, "READY", 10 if fixed else 30)
+    th(b, 51, GW, "REPLY", 30)
+    if fixed:
+        th(b, 51, HOG, "RUNNING", 20)
+        th(b, 801, HOG, "NANOSLEEP", 20)
+        th(b, 801, WK, "RUNNING", 10)
+        done = 900
+    else:
+        th(b, 51, WK, "RUNNING", 30)
+        done = 150
+    b.add(done - 98, "rm", c=0, rcvid=9, p=P) if not fixed else b.add(802, "rm", c=0, rcvid=9, p=P)
+    th(b, done, GW, "READY", 30)
+    th(b, done, WK, "RECEIVE", 10)
+    th(b, done, GW, "RUNNING", 30)
+    th(b, done + 5, CL, "READY", 30)
+    th(b, done + 6, GW, "RECEIVE", 30)
+    th(b, done + 6, CL, "RUNNING", 30)
+    th(b, done + 10, CL, "NANOSLEEP", 30)
+    return b, CL, GW, WK, HOG
+
+
+def test_reply_holder_is_matched_by_time_when_rcvids_are_reused():
+    b, CL, GW, WK, _ = chain(True)
+    (w,) = [w for w in find_waits(b.trace()) if w.waiter == CL]
+    assert w.kind == "reply" and w.holder == GW
+
+
+def test_blocking_chain_is_followed_to_the_preempted_worker():
+    b, CL, GW, WK, HOG = chain(True)
+    rr = analyze(b.trace(), parse(yaml.safe_load("version: 1\npriority_inversion: {max_us: 100}\n")))
+    (w,) = [w for w in rr.waits if w.waiter == CL]
+    assert w.chain == [WK]
+    assert w.culprits[0][:2] == (HOG, 20) and round(rr.trace.us(w.inverted)) == 750
+    text = describe_wait(rr.trace, w)
+    assert "held by msg_chain[500] gateway" in text and "which waited for msg_chain[500] worker (prio 10)" in text
+    assert "were ready but preempted" in text and "hog (prio 20) ran 750 µs" in text
+    assert not rr.passed
+
+
+def test_chain_with_inheritance_has_no_inversion():
+    b, CL, *_ = chain(False)
+    rr = analyze(b.trace(), parse(yaml.safe_load("version: 1\npriority_inversion: {max_us: 0}\n")))
+    (w,) = [w for w in rr.waits if w.waiter == CL]
+    assert not w.is_inversion and rr.passed
