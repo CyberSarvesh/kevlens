@@ -23,16 +23,22 @@
 int main(int argc, char **argv)
 {
     unsigned period_us = 2000, work_us = 300, iterations = 2000;
+    uint64_t fixed_units = 0;
     int prio = 20, opt;
 
-    while ((opt = getopt(argc, argv, "p:w:n:P:")) != -1) {
+    while ((opt = getopt(argc, argv, "p:w:n:P:u:")) != -1) {
         switch (opt) {
         case 'p': period_us = (unsigned)strtoul(optarg, NULL, 0); break;
         case 'w': work_us = (unsigned)strtoul(optarg, NULL, 0); break;
         case 'n': iterations = (unsigned)strtoul(optarg, NULL, 0); break;
         case 'P': prio = atoi(optarg); break;
+        /* -u: a fixed amount of work instead of -w's calibration, which
+         * varies by several percent from run to run. Regression comparisons
+         * need the same work in both runs. */
+        case 'u': fixed_units = strtoull(optarg, NULL, 0); break;
         default:
-            fprintf(stderr, "usage: %s [-p period_us] [-w work_us] [-n iterations] [-P priority]\n", argv[0]);
+            fprintf(stderr, "usage: %s [-p period_us] [-w work_us | -u units] [-n iterations] [-P priority]\n",
+                    argv[0]);
             return 2;
         }
     }
@@ -42,7 +48,7 @@ int main(int argc, char **argv)
     }
 
     set_fifo_priority(prio);
-    uint64_t units = calibrate_units(work_us);
+    uint64_t units = fixed_units ? fixed_units : calibrate_units(work_us);
     kevlens_name(SECTION_CTRL_LOOP, "ctrl_loop");
 
     struct timespec next;
