@@ -78,9 +78,9 @@ def test_small_changes_stay_under_the_floor():
 def test_more_misses_and_a_newly_failing_contract_regress():
     c = parse(yaml.safe_load("version: 1\nsections:\n  ctrl_loop: {deadline_us: 1200}\n"))
     base = analyze(loop(phase_us=500), c)
-    new = analyze(loop(phase_us=500, slow={5: 900, 6: 900}), c)
+    new = analyze(loop(phase_us=500, slow={5: 900, 6: 900, 7: 900}), c)
     (sd,) = compare(base, new).sections
-    assert "deadline misses 0 → 2" in " ".join(sd.reasons)
+    assert "deadline misses 0 → 3" in " ".join(sd.reasons)
     assert "contract passed before and fails now" in sd.reasons
 
 
@@ -113,3 +113,39 @@ def test_cli_diff_exit_codes_and_json(tmp_path, capsys):
     d = json.loads(out.read_text())
     assert d["schema"] == "kevlens.diff/1" and d["regressed"] and d["sections"][0]["name"] == "ctrl_loop"
     assert "REGRESSED  ctrl_loop" in capsys.readouterr().out
+
+
+def test_noisy_runs_need_a_larger_change_to_regress():
+    import random
+
+    rnd = random.Random(3)
+    # Executions alternate between 300 and 300 + 0..400 us at random: a
+    # wide p99 that moves between halves. A +60 us shift of the median
+    # stays a regression; the same shift hidden in p99 noise does not.
+    noisy = {k: 300 + rnd.choice([0, 0, 0, rnd.uniform(0, 400)]) for k in range(400)}
+    base = analyze(loop(phase_us=500, n=400, slow=noisy), None)
+    noisy2 = {k: v + 60 for k, v in noisy.items()}
+    res = compare(base, analyze(loop(phase_us=500, n=400, slow=noisy2), None))
+    (sd,) = res.sections
+    d = {(x.metric, x.stat): x for x in sd.deltas}
+    assert d[("exec", "p50")].regressed
+    assert d[("exec", "p99")].noise > 0
+
+
+def test_a_couple_of_extra_misses_are_not_a_regression():
+    c = parse(yaml.safe_load("version: 1\nsections:\n  ctrl_loop: {deadline_us: 1200}\n"))
+    base = analyze(loop(phase_us=500, slow={5: 900}), c)
+    new = analyze(loop(phase_us=500, slow={5: 900, 6: 900, 7: 900}), c)
+    (sd,) = compare(base, new).sections
+    assert not sd.regressed and "deadline misses 1 → 3" in sd.notes
+
+
+def test_control_run_spread_counts_as_noise():
+    base = analyze(loop(phase_us=500, exec_us=300), None)
+    new = analyze(loop(phase_us=500, exec_us=380), None)          # +80 us: a regression alone
+    assert compare(base, new).regressed
+    drifted = analyze(loop(phase_us=500, exec_us=350), None)       # the base build again, 50 us slower
+    res = compare(base, new, control=drifted)
+    assert not res.regressed                                       # 80 < 2 x 50
+    much = analyze(loop(phase_us=500, exec_us=520), None)
+    assert compare(base, much, control=drifted).regressed          # 220 > 2 x 50

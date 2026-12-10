@@ -63,6 +63,9 @@ def build_parser() -> argparse.ArgumentParser:
                     help="a metric regresses when it is more than PCT %% worse (default 10)")
     df.add_argument("--floor", type=float, default=50.0, metavar="US",
                     help="... and more than US microseconds worse (default 50)")
+    df.add_argument("--control", metavar="TRACE",
+                    help="a second run of the base build (best captured after NEW); the spread between "
+                         "the two base runs counts as noise")
     df.add_argument("--json", metavar="FILE", help="also write the comparison as JSON (schema kevlens.diff/1)")
     df.add_argument("--allow-drops", action="store_true",
                     help="do not fail when the kernel dropped trace events")
@@ -179,13 +182,14 @@ def cmd_diff(args) -> int:
     if args.threshold < 0 or args.floor < 0:
         raise KevlensError("--threshold and --floor must not be negative")
     contracts = _contracts_for(args)
-    runs = [analyze(load(t), contracts, allow_drops=args.allow_drops) for t in (args.base, args.new)]
+    paths = [args.base, args.new] + ([args.control] if args.control else [])
+    runs = [analyze(load(t), contracts, allow_drops=args.allow_drops) for t in paths]
     for rr in runs:
         if not rr.trace_ok:
             from .report_text import render as render_check
             render_check(rr, sys.stdout, color=use_color(sys.stdout, args.no_color))
             return EXIT_TRACE
-    res = compare(runs[0], runs[1], args.threshold, args.floor)
+    res = compare(runs[0], runs[1], args.threshold, args.floor, runs[2] if args.control else None)
     render(res, sys.stdout, color=use_color(sys.stdout, args.no_color))
     if args.json:
         with open(args.json, "w", encoding="utf-8") as f:
