@@ -34,7 +34,91 @@ def build_parser() -> argparse.ArgumentParser:
     info = sub.add_parser("info", help="summarise a trace: system, processes, threads, sections")
     info.add_argument("trace", help="kevlens-export output (.jsonl or .jsonl.gz)")
     info.set_defaults(func=cmd_info)
+
+    chk = sub.add_parser("check", help="check a trace against timing contracts (the CI command)")
+    chk.add_argument("trace", help="kevlens-export output (.jsonl or .jsonl.gz)")
+    chk.add_argument("-c", "--contracts", metavar="YAML",
+                     help="contract file (default: ./kevlens.yaml if it exists)")
+    chk.add_argument("--json", metavar="FILE", help="also write a JSON result (schema kevlens.result/1)")
+    chk.add_argument("--junit", metavar="FILE", help="also write JUnit XML for CI test reports")
+    chk.add_argument("--worst", type=int, default=5, metavar="N",
+                     help="list the N worst executions of failing sections (default 5)")
+    chk.add_argument("--allow-drops", action="store_true",
+                     help="do not fail when the kernel dropped trace events")
+    chk.add_argument("-q", "--quiet", action="store_true", help="print only the final verdict")
+    # Also accepted after the subcommand; SUPPRESS keeps "kevlens --no-color check" working.
+    chk.add_argument("--no-color", action="store_true", default=argparse.SUPPRESS,
+                     help="disable coloured output")
+    chk.set_defaults(func=cmd_check)
+
+    ini = sub.add_parser("init", help="write a starter kevlens.yaml contract file")
+    ini.add_argument("path", nargs="?", default="kevlens.yaml")
+    ini.add_argument("--force", action="store_true", help="overwrite an existing file")
+    ini.set_defaults(func=cmd_init)
     return p
+
+
+def _contracts_for(args):
+    from pathlib import Path
+
+    from .contracts import load as load_contracts
+
+    if args.contracts:
+        return load_contracts(args.contracts)
+    if Path("kevlens.yaml").exists():
+        return load_contracts("kevlens.yaml")
+    return None
+
+
+def run_analysis(args):
+    """Shared by every command that analyses a trace."""
+    from .analysis import analyze
+    from .trace import load
+
+    contracts = _contracts_for(args)   # validate contracts before the slow trace load
+    tr = load(args.trace)
+    return analyze(tr, contracts, allow_drops=getattr(args, "allow_drops", False))
+
+
+def write_outputs(args, rr) -> None:
+    from .report_machine import write_json, write_junit
+
+    if getattr(args, "json", None):
+        write_json(rr, args.json)
+    if getattr(args, "junit", None):
+        write_junit(rr, args.junit)
+
+
+def cmd_check(args) -> int:
+    import io
+
+    from .report_text import render, use_color
+
+    rr = run_analysis(args)
+    write_outputs(args, rr)
+    color = use_color(sys.stdout, args.no_color)
+    if args.quiet:
+        buf = io.StringIO()
+        render(rr, buf, color=color, worst=args.worst)
+        print(buf.getvalue().rstrip().splitlines()[-1])
+    else:
+        render(rr, sys.stdout, color=color, worst=args.worst)
+    if not rr.trace_ok:
+        return EXIT_TRACE
+    return EXIT_PASS if rr.passed else EXIT_FAIL
+
+
+def cmd_init(args) -> int:
+    from pathlib import Path
+
+    from .contracts import STARTER
+
+    p = Path(args.path)
+    if p.exists() and not args.force:
+        raise KevlensError(f"{p} already exists", "use --force to overwrite it")
+    p.write_text(STARTER, encoding="utf-8")
+    print(f"wrote {p}: edit the section names and limits, then run: kevlens check -c {p} TRACE")
+    return EXIT_PASS
 
 
 def cmd_info(args) -> int:
