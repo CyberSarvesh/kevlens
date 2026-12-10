@@ -50,3 +50,41 @@ Cloud client), as did `punctual` and `tardy`. "kevlens" refers to QNX's `.kev`
 trace files, is free on PyPI, and keeps the QNX trademark out of the product
 name (we describe it as a tool *for* QNX). Package, CLI and header share the
 name: `kevlens`, `kevlens.h`, `kevlens-capture`, `kevlens-export`.
+
+## D-006 · Static libtraceparser, names generated at build time
+**Date:** 2026-12-09 · **Status:** accepted
+
+The QEMU image ships no shared `libtraceparser`, so `kevlens-export` links
+`libtraceparser.a` statically; nothing from the SDP has to be copied to the
+target separately. Thread-state and kernel-call names come from the SDP's
+`<sys/states.h>` and `<sys/kercalls.h>` via `gen-names.sh` at build time, so
+the names always match the installed SDP and no QNX header text is
+committed (D-004).
+
+## D-007 · Release times from the program, not inferred
+**Date:** 2026-12-10 · **Status:** accepted
+
+Start latency and response time need each execution's release. Inferring
+it from a period grid gave verdicts that depended on which group of
+wake-ups the anchor landed on (TRACE_FINDINGS, C-003 section). The program
+knows its release exactly, so `kevlens_release()` logs it. It records
+lateness on CLOCK_MONOTONIC at the call rather than an absolute time,
+so no conversion between CLOCK_MONOTONIC and ClockCycles is needed and a
+step between the two clocks cannot corrupt it. The grid remains as a
+fallback, with phase-step detection, and every report says which source it
+used.
+
+**Revisit if:** the two `trace_logi()` calls per execution plus one
+`clock_gettime()` prove too expensive on real hardware.
+
+## D-008 · Explanations from thread states, attributed by largest share
+**Date:** 2026-12-10 · **Status:** accepted
+
+A miss is explained by splitting release-to-end into the section thread's
+kernel states: asleep after release (late wake-up), READY (waiting for a
+CPU, with who ran instead), blocking states, and running. The "main cause"
+is the largest of those, counting only running time beyond the section's
+median. This is simple enough to state in one sentence, and every number
+in it can be checked in Perfetto. It does not yet follow blocking chains
+across processes (planned).
+

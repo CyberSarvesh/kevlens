@@ -13,3 +13,8 @@ the code exists and has run; never before.
 | Name tables | `target/export/gen-names.sh` | `<sys/states.h>`, `<sys/kercalls.h>` from `$QNX_TARGET` at build time | `build/<arch>/kl_names.h` |
 | Build | `target/Makefile` | `qcc -Vgcc_ntox86_64` / `-Vgcc_ntoaarch64le`, SDP 8.0 GCC 12.2.0 | builds with `-Wall -Wextra -Werror` |
 | Scenario 1 | `scenarios/01-healthy-loop/healthy_loop.c` | `pthread_setschedparam(SCHED_FIFO)`, `clock_nanosleep(TIMER_ABSTIME)`, `ClockCycles()`, `SYSPAGE_ENTRY(qtime)` | C-002 |
+| Capture runner | `target/capture/kevlens-capture` | `tracelogger -w -s N -f FILE` run in the background while the command runs | C-003 (`-k` keeps the .kev for cross-checking) |
+| Release marks | `kevlens.h` `kevlens_release()`; exporter kind `kl_r` | `clock_gettime(CLOCK_MONOTONIC)`, `trace_logi()` | traceprinter decodes event 964 payloads in C-003 |
+| Remote runs | `host/kevlens/remote.py` (`kevlens run`) | OpenSSH to the target's `sshd` (image built with `mkqnximage --ssh-ident`) | 4 s capture to verdict in ~10 s on QEMU |
+| Kernel clock threads | explanations in `host/kevlens/explain.py` | `procnto-smp-instr` threads `clock_cpu_N` (prio 254), `ipi_cpu_N` (255), `idle_cpu_N` (0) seen in THRUNNING events | C-002, C-003 |
+
