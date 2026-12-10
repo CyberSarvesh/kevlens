@@ -16,6 +16,7 @@ sections:
     max_start_latency_us: 500   # release jitter
     p99_exec_us: 800
     min_executions: 100
+priority_inversion: {max_us: 0}  # optional, applies to the whole trace
 ```
 
 `kevlens init` writes this file as a starting point.
@@ -29,14 +30,20 @@ sections:
 | `allowed_misses` | How many deadline misses are tolerated (default 0). |
 | `min_executions` | Fail if the section ran fewer times than this (default 1). Catches a section that silently stopped running. |
 | `description` | Free text shown in reports. |
-| `<stat>_<metric>_us` | A limit on a statistic. `stat` is `max`, `p50`, `p90`, `p99` or `p999`; `metric` is one of the four below. |
+| `<stat>_<metric>_us` | A limit on a statistic. `stat` is `max`, `p50`, `p90`, `p99` or `p999`; `metric` is one of the six below. |
 
 | Metric | Definition |
 |---|---|
 | `exec` | `kevlens_begin` to `kevlens_end` of one execution (includes any preemption inside it). |
 | `start_latency` | Release to `kevlens_begin`. |
+| `tick_wait` | Release to the kernel clock-thread run that preceded the wake-up: the timer resolution part of start latency. |
+| `after_tick` | That clock-thread run to `kevlens_begin`: start latency without the timer resolution. Use it to bound scheduling latency independently of where releases fall within the tick (DECISIONS D-010). |
 | `response` | Release to `kevlens_end`. Compared with `deadline_us`. |
 | `period` | `kevlens_begin` of one execution to the next. |
+
+`tick_wait` and `after_tick` exist only when release times are known, the
+thread was asleep at at least 90 % of its releases and a clock thread ran
+before each wake-up; a limit on them fails with that explanation otherwise.
 
 Percentiles use the nearest-rank method. A section in the trace without a
 contract is still measured and reported, but never fails. A contract whose
@@ -62,11 +69,39 @@ Start latency and response time are measured from each execution's
 3. **Nothing**: release = begin, so response = exec, and latency limits fail
    with a message saying what to add.
 
+## Priority inversion
+
+```yaml
+priority_inversion: {max_us: 1000}
+```
+
+A top-level rule for the whole trace. It fails when any thread waits on a
+mutex owner or message-passing server that sits READY while threads with a
+priority below the waiter's run on its CPU for more than `max_us` in total
+during that wait. Waits are followed through chains (a client waiting for a
+gateway that waits for a worker), up to four hops. Waiting on a holder that
+runs, or that is preempted only by threads above the waiter, is blocking,
+not inversion (DECISIONS D-009). A contract may consist of this rule alone.
+
+Without the rule, inversions are still reported, as a note.
+
+## Comparing two runs
+
+`kevlens diff BASE NEW [--control BASE2] [-c contracts.yaml]` compares
+each section's `exec`, `start_latency`, `after_tick` and `response` at p50
+and p99, and exits 1 on a regression. A change counts only when it exceeds
+`--threshold` percent (10), `--floor` µs (50), twice the half-split noise
+of either run and, with `--control` (the base build captured again,
+best after NEW), the spread between the two base runs. Start latency and
+response time are judged after the clock tick when both runs have the
+split. More misses, a newly failing contract or rule, and a section that
+no longer runs also regress. See `scenarios/07-regression`.
+
 ## Exit codes
 
 | Code | Meaning |
 |---|---|
 | 0 | every contract passed |
-| 1 | at least one contract failed |
+| 1 | at least one contract failed (`check`, `run`) or a regression was found (`diff`) |
 | 2 | usage error or invalid contract file |
 | 3 | the trace is unusable (missing, malformed, or the kernel dropped events; `--allow-drops` downgrades drops to a warning) |
