@@ -61,6 +61,34 @@ def build_parser() -> argparse.ArgumentParser:
     pf.add_argument("--no-states", action="store_true", help="omit per-thread kernel state tracks (smaller file)")
     pf.set_defaults(func=cmd_perfetto)
 
+    run = sub.add_parser("run", help="capture on a QNX target over SSH, fetch the trace and check it",
+                         description="Upload the kevlens target tools, trace COMMAND on the target, "
+                                     "fetch the export and check it exactly like kevlens check.")
+    run.add_argument("-t", "--target", required=True, metavar="USER@HOST", help="SSH destination")
+    run.add_argument("-p", "--port", type=int, help="SSH port")
+    run.add_argument("-i", "--identity", metavar="KEY", help="SSH private key")
+    run.add_argument("--known-hosts", metavar="FILE", help="SSH known_hosts file for the target")
+    run.add_argument("-s", "--seconds", type=int, default=5, help="trace length in seconds (default 5)")
+    run.add_argument("--workdir", default="/data/kevlens", help="directory on the target (default /data/kevlens)")
+    run.add_argument("--upload", action="append", default=[], metavar="FILE",
+                     help="also copy FILE into the work directory first (repeatable), e.g. the program under test")
+    run.add_argument("--tools", metavar="DIR", help="where kevlens-capture and kevlens-export were built "
+                                                     "(default target/build/<arch>)")
+    run.add_argument("--no-upload", action="store_true", help="the target tools are already in --workdir")
+    run.add_argument("--keep-remote", action="store_true", help="leave the export on the target")
+    run.add_argument("--out", default="captures", metavar="DIR", help="local directory for traces (default captures/)")
+    run.add_argument("-c", "--contracts", metavar="YAML", help="contract file (default ./kevlens.yaml)")
+    run.add_argument("--json", metavar="FILE", help="also write a JSON result")
+    run.add_argument("--junit", metavar="FILE", help="also write JUnit XML")
+    run.add_argument("--html", metavar="FILE", help="also write an HTML report")
+    run.add_argument("--perfetto", metavar="FILE", help="also write a Perfetto trace")
+    run.add_argument("--worst", type=int, default=5, metavar="N")
+    run.add_argument("--allow-drops", action="store_true")
+    run.add_argument("-q", "--quiet", action="store_true")
+    run.add_argument("--no-color", action="store_true", default=argparse.SUPPRESS)
+    run.add_argument("command", nargs=argparse.REMAINDER, help="-- program and arguments to run on the target")
+    run.set_defaults(func=cmd_run)
+
     ini = sub.add_parser("init", help="write a starter kevlens.yaml contract file")
     ini.add_argument("path", nargs="?", default="kevlens.yaml")
     ini.add_argument("--force", action="store_true", help="overwrite an existing file")
@@ -135,6 +163,19 @@ def cmd_perfetto(args) -> int:
     print(f"wrote {out}: {n:,} trace events. Open it at https://ui.perfetto.dev (processed locally in "
           "your browser) or chrome://tracing")
     return EXIT_PASS
+
+
+def cmd_run(args) -> int:
+    from pathlib import Path
+
+    from .remote import Target, run_capture
+
+    _contracts_for(args)  # fail on a bad contract before touching the target
+    command = args.command[1:] if args.command[:1] == ["--"] else args.command
+    tg = Target(args.target, args.port, args.identity, args.known_hosts, args.workdir)
+    args.trace = str(run_capture(tg, command, args.seconds, Path(args.out), args.upload, args.tools,
+                                 not args.no_upload, args.keep_remote))
+    return cmd_check(args)
 
 
 def cmd_init(args) -> int:
