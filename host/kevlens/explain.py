@@ -41,6 +41,7 @@ class Breakdown:
     idle_us: float = 0.0
     cause: str = ""
     cause_us: float = 0.0
+    detailed: bool = True                             # ran_instead and idle_us were computed
     waits: list = field(default_factory=list)         # blocking.Wait objects within the window
     wait_text: list[str] = field(default_factory=list)
 
@@ -50,7 +51,7 @@ class Breakdown:
                 "running_us": round(self.running_us, 3),
                 "blocked_us": {k: round(v, 3) for k, v in self.blocked_us.items()},
                 "ran_instead": [{"thread": l, "prio": p, "us": round(u, 3)} for l, p, u in self.ran_instead],
-                "idle_cpu_us": round(self.idle_us, 3), "cause": self.cause, "cause_us": round(self.cause_us, 3),
+                "idle_cpu_us": round(self.idle_us, 3), "cause": self.cause, "cause_us": round(self.cause_us, 3), "detailed": self.detailed,
                 "waits": [{"kind": w.kind, "object": w.obj, "protocol": w.protocol or None,
                            "holder": None if w.holder is None else list(w.holder),
                            "inversion": w.is_inversion, "boosted_to": w.boosted_to} for w in self.waits],
@@ -58,7 +59,12 @@ class Breakdown:
 
 
 class CpuTimeline:
-    """Which thread ran on each CPU, from THRUNNING events."""
+    """Which thread ran on each CPU, from THRUNNING events.
+
+    Short windows are answered by walking the runs inside them. Long ones
+    (a starved thread can be READY for seconds) use per-thread prefix sums:
+    the cost is then the number of distinct threads on the CPU times log n,
+    not the number of context switches in the window."""
 
     def __init__(self, tr: Trace):
         self.tr = tr
@@ -68,6 +74,20 @@ class CpuTimeline:
                 per[e["c"]].append((e["t"], (e["p"], e["tid"]), e.get("pr")))
         self.per = dict(per)
         self.starts = {c: [x[0] for x in v] for c, v in self.per.items()}
+        self._by_key: dict[int, dict] = {}
+
+    def _keyed(self, c: int) -> dict:
+        """(thread, prio) -> (starts, ends, cumulative cycles) for one CPU."""
+        if c not in self._by_key:
+            runs, out = self.per[c], {}
+            for i, (t, key, prio) in enumerate(runs):
+                e = runs[i + 1][0] if i + 1 < len(runs) else self.tr.t_end
+                st, en, cum = out.setdefault((key, prio), ([], [], [0]))
+                st.append(t)
+                en.append(e)
+                cum.append(cum[-1] + e - t)
+            self._by_key[c] = out
+        return self._by_key[c]
 
     def overlap(self, a: int, b: int, cpus=None) -> dict[tuple[ThreadKey, int | None], int]:
         """Cycles each (thread, prio) ran within [a, b), summed over ``cpus`` (default all)."""
@@ -77,6 +97,18 @@ class CpuTimeline:
                 continue
             st = self.starts[c]
             i = max(0, bisect_right(st, a) - 1)
+            j = bisect_right(st, b)
+            if j - i > 256:
+                for kp, (ks, ke, cum) in self._keyed(c).items():
+                    lo, hi = bisect_right(ke, a), bisect_right(ks, b)
+                    if hi <= lo:
+                        continue
+                    tot = cum[hi] - cum[lo]
+                    tot -= max(0, a - ks[lo])                 # first run started before a
+                    tot -= max(0, ke[hi - 1] - b)             # last run ends after b
+                    if tot > 0:
+                        out[kp] += tot
+                continue
             while i < len(runs) and runs[i][0] < b:
                 s = max(runs[i][0], a)
                 e = min(runs[i + 1][0] if i + 1 < len(runs) else self.tr.t_end, b)
@@ -92,14 +124,19 @@ def _is_idle(tr: Trace, key: ThreadKey) -> bool:
 
 
 def breakdown(tr: Trace, tl: CpuTimeline, inst, median_exec_us: float,
-              waits_of: dict | None = None) -> Breakdown | None:
+              waits_of: dict | None = None, detail: bool = True) -> Breakdown | None:
+    """Where the window of one execution went. ``detail`` also names the
+    threads that ran instead and the idle time, which needs the CPU timeline
+    and is what costs time when a starved thread has thousands of misses."""
     if inst.thread is None:
         return None
     a = min(inst.release if inst.release is not None else inst.begin, inst.begin)
     b = inst.end
     bd = Breakdown(inst.seq, tr.us(b - a))
     ready: list[tuple[int, int]] = []
-    for s in tr.segments().get(inst.thread, []):
+    from .blocking import segments_in
+
+    for s in segments_in(tr, inst.thread, a, b):
         lo, hi = max(s.start, a), min(s.end, b)
         if hi <= lo:
             continue
@@ -116,7 +153,8 @@ def breakdown(tr: Trace, tl: CpuTimeline, inst, median_exec_us: float,
     from .blocking import _last_cpu
 
     others: Counter = Counter()
-    for lo, hi in ready:
+    bd.detailed = detail
+    for lo, hi in (ready if detail else ()):
         # Who held the thread's own CPU (the one it last ran on); idle time on
         # any CPU is reported separately, as a hint about affinity or migration.
         cpu = _last_cpu(tr, inst.thread, lo)
@@ -173,8 +211,15 @@ def describe(tr: Trace, inst, bd: Breakdown) -> str:
     return text
 
 
+DETAILED_MISSES = 20   # the HTML report shows up to 20 breakdowns
+
+
 def explain(rr, max_detail: int = 5) -> None:
-    """Fill ``explanations`` and ``breakdowns`` of every failing section."""
+    """Fill ``explanations`` and ``breakdowns`` of every failing section.
+
+    Every miss gets a cause; the DETAILED_MISSES worst also get the threads
+    that ran instead (TRACE_FINDINGS C-008: a starved loop with 2,494 misses
+    took 6 minutes when every miss was detailed)."""
     tl = None
     for sr in rr.sections:
         misses = sr.misses
@@ -183,8 +228,10 @@ def explain(rr, max_detail: int = 5) -> None:
         tl = tl or getattr(rr, "timeline", None) or CpuTimeline(rr.trace)
         med = sr.stats["exec"].p50 if "exec" in sr.stats else 0.0
         bds = {}
+        ranked = sorted(misses, key=lambda i: -(i.response_us or i.exec_us or 0))
+        detailed = {i.seq for i in ranked[:max(DETAILED_MISSES, max_detail)]}
         for i in misses:
-            bd = breakdown(rr.trace, tl, i, med, getattr(rr, "waits_of", None))
+            bd = breakdown(rr.trace, tl, i, med, getattr(rr, "waits_of", None), i.seq in detailed)
             if bd:
                 bds[i.seq] = bd
         sr.breakdowns = bds

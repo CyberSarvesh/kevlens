@@ -1,3 +1,4 @@
+from collections import Counter
 import yaml
 
 from kevlens.analysis import analyze
@@ -84,3 +85,45 @@ def test_healthy_trace_has_no_explanations():
         period(b, k, k * 1000, k * 1000, 100)
     rr = analyze(b.trace(), C)
     assert rr.passed and not rr.sections[0].explanations
+
+
+def test_timeline_long_windows_match_the_direct_walk():
+    """The prefix-sum path for long windows gives the same answer as walking runs."""
+    import random
+
+    from kevlens.explain import CpuTimeline
+
+    rnd = random.Random(7)
+    b = TraceBuilder(pid=100, tid=1, name="app")
+    t = 0.0
+    for _ in range(3000):
+        t += rnd.uniform(1, 50)
+        b.add(t, "th", c=rnd.randrange(2), p=100, tid=rnd.randrange(1, 6), st="RUNNING", pr=rnd.choice([10, 20]))
+    tr = b.trace()
+    tl = CpuTimeline(tr)
+    for _ in range(40):
+        a = int(rnd.uniform(0, t) * 1000)
+        z = a + int(rnd.uniform(0, t / 2) * 1000)
+        fast = tl.overlap(a, z, cpus=[0])
+        slow = Counter()
+        runs = tl.per[0]
+        for i, (s, key, prio) in enumerate(runs):
+            e = runs[i + 1][0] if i + 1 < len(runs) else tr.t_end
+            d = min(e, z) - max(s, a)
+            if d > 0:
+                slow[(key, prio)] += d
+        assert dict(fast) == dict(slow)
+
+
+def test_only_the_worst_misses_get_the_costly_detail(monkeypatch):
+    import kevlens.explain as ex
+
+    monkeypatch.setattr(ex, "DETAILED_MISSES", 2)
+    b = TraceBuilder()
+    b.name(1, "loop").periodic(1, 10, 2000, 100, marks=True, long={3: 900, 5: 800, 7: 700, 8: 600})
+    c = parse(yaml.safe_load("version: 1\nsections:\n  loop: {deadline_us: 550}\n"))
+    sr = analyze(b.trace(), c).sections[0]
+    assert len(sr.breakdowns) == 4
+    detailed = {seq for seq, bd in sr.breakdowns.items() if bd.detailed}
+    assert detailed >= {3, 5}
+    assert all(bd.cause for bd in sr.breakdowns.values())

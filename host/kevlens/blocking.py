@@ -146,20 +146,49 @@ def find_waits(tr: Trace) -> list[Wait]:
     return waits
 
 
+def _index(tr: Trace) -> dict:
+    """Per-thread segment start times, for bisection (built once per trace)."""
+    idx = tr.__dict__.get("_seg_starts")
+    if idx is None:
+        idx = {k: [s.start for s in v] for k, v in tr.segments().items()}
+        tr._seg_starts = idx
+    return idx
+
+
+def segments_in(tr: Trace, key: ThreadKey, lo: int, hi: int):
+    """The thread's segments that overlap [lo, hi), in order."""
+    segs = tr.segments().get(key, [])
+    i = max(0, bisect.bisect_right(_index(tr).get(key, []), lo) - 1)
+    while i < len(segs) and segs[i].start < hi:
+        if segs[i].end > lo:
+            yield segs[i]
+        i += 1
+
+
 def _last_cpu(tr: Trace, key: ThreadKey, t: int) -> int | None:
-    cpu = None
-    for s in tr.segments().get(key, []):
-        if s.start > t:
-            break
-        if s.state == "RUNNING":
-            cpu = s.cpu
-    return cpu
+    """The CPU the thread last ran on at or before t."""
+    segs = tr.segments().get(key, [])
+    i = bisect.bisect_right(_index(tr).get(key, []), t) - 1
+    while i >= 0:
+        if segs[i].state == "RUNNING":
+            return segs[i].cpu
+        i -= 1
+    return None
+
+
+def _waits_in(waits: list, lo: int, hi: int):
+    """Waits of one thread (sorted, non-overlapping) that overlap [lo, hi)."""
+    i = max(0, bisect.bisect_right(waits, lo, key=lambda w: w.start) - 1) if waits else 0
+    while i < len(waits) and waits[i].start < hi:
+        if waits[i].end > lo:
+            yield waits[i]
+        i += 1
 
 
 def _pieces(tr: Trace, waits_of: dict, holder: ThreadKey, lo: int, hi: int, seen: tuple):
     """Yield (thread, segment, lo, hi) for the RUNNING/READY time that blocked
     a waiter on ``holder`` within [lo, hi), following the holder's own waits."""
-    for s in tr.segments().get(holder, []):
+    for s in segments_in(tr, holder, lo, hi):
         a, b = max(s.start, lo), min(s.end, hi)
         if b <= a:
             continue
@@ -168,7 +197,7 @@ def _pieces(tr: Trace, waits_of: dict, holder: ThreadKey, lo: int, hi: int, seen
             continue
         if len(seen) > MAX_CHAIN:
             continue
-        for w in waits_of.get(holder, ()):
+        for w in _waits_in(waits_of.get(holder, []), a, b):
             c, d = max(a, w.start), min(b, w.end)
             if d > c and w.holder is not None and w.holder not in seen:
                 yield from _pieces(tr, waits_of, w.holder, c, d, seen + (w.holder,))

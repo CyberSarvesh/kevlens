@@ -44,16 +44,16 @@ def split(tr: Trace, sec) -> int:
     ticks = clock_runs(tr)
     if not ticks:
         return 0
+    from .blocking import _index
+
     segs = tr.segments()
-    starts: dict = {}
+    starts = _index(tr)
     n = 0
     for inst in sec.instances:
         if inst.release is None or inst.thread is None or inst.begin < inst.release:
             continue
         ss = segs.get(inst.thread, [])
-        if inst.thread not in starts:
-            starts[inst.thread] = [s.start for s in ss]
-        i = bisect.bisect_right(starts[inst.thread], inst.release) - 1
+        i = bisect.bisect_right(starts.get(inst.thread, []), inst.release) - 1
         if i < 0:
             continue
         s = ss[i]
