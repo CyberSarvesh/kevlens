@@ -1,0 +1,38 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "kevlens"
+description = "Timing tests for QNX 8.0: turn kernel traces into pass/fail deadline checks"
+readme = "README.md"
+license = "MIT"
+license-files = ["LICENSE"]
+requires-python = ">=3.10"
+dependencies = ["PyYAML>=5.4"]
+dynamic = ["version"]
+keywords = ["qnx", "real-time", "rtos", "tracing", "timing", "priority-inversion"]
+classifiers = [
+    "Programming Language :: Python :: 3",
+    "Operating System :: OS Independent",
+    "Topic :: Software Development :: Testing",
+    "Topic :: System :: Operating System Kernels",
+]
+
+[project.optional-dependencies]
+test = ["pytest>=7"]
+
+[project.scripts]
+kevlens = "kevlens.cli:main"
+
+[project.urls]
+Homepage = "https://github.com/CyberSarvesh/kevlens"
+
+[tool.setuptools.dynamic]
+version = { attr = "kevlens.__version__" }
+
+[tool.setuptools.packages.find]
+where = ["host"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
