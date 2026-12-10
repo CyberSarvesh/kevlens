@@ -106,6 +106,11 @@ def render(rr: RunResult, out=None, color: bool | None = None, worst: int = 5) -
     for sr in rr.sections:
         _section(out, st, rr, sr, worst)
 
+    inv = rr.inversions
+    if inv is not None and inv.count and not any(c.key == "priority_inversion" for c in rr.trace_checks):
+        print(f"\n{st.yellow('NOTE')}  {inv.count:,} priority inversion(s), {fmt_us(inv.total_us)} in total "
+              "(add 'priority_inversion: {max_us: N}' to the contract to fail on them)", file=out)
+
     for w in rr.warnings:
         print(f"\n{st.yellow('warning:')} {w}", file=out)
 
@@ -119,5 +124,9 @@ def render(rr: RunResult, out=None, color: bool | None = None, worst: int = 5) -
         print(st.green(f"PASSED") + f"  {n} section(s) met their timing contracts", file=out)
     else:
         bad = ", ".join(s.name for s in rr.failed)
-        what = f"{nf} of {n} section(s) failed: {bad}" if nf else "the trace is unusable"
+        parts = [f"{nf} of {n} section(s) failed: {bad}"] if nf else []
+        parts += [c.label for c in rr.trace_checks if not c.passed and c.key != "complete"]
+        if not rr.trace_ok:
+            parts.append("the trace is unusable")
+        what = "; ".join(parts)
         print(st.red("FAILED") + f"  {what}", file=out)

@@ -53,8 +53,29 @@ def to_dict(rr: RunResult, worst: int = 10) -> dict:
         "trace_checks": [{"key": c.key, "passed": c.passed, "measured": c.measured, "detail": c.detail}
                          for c in rr.trace_checks],
         "sections": secs,
+        "priority_inversion": _inversions(rr),
         "warnings": rr.warnings,
     }
+
+
+def _wait_dict(rr: RunResult, w) -> dict:
+    tr = rr.trace
+    return {"kind": w.kind, "waiter": tr.thread_label(w.waiter), "waiter_prio": w.waiter_prio,
+            "holder": tr.thread_label(w.holder) if w.holder else None, "object": w.obj,
+            "protocol": w.protocol or None, "t_s": round(tr.rel_us(w.start) / 1e6, 6),
+            "wait_us": round(tr.us(w.end - w.start), 3), "inverted_us": round(tr.us(w.inverted), 3),
+            "boosted_to": w.boosted_to,
+            "ran_instead": [{"thread": tr.thread_label(k), "prio": p, "us": round(tr.us(c), 3)}
+                            for k, p, c in w.culprits[:5]]}
+
+
+def _inversions(rr: RunResult) -> dict:
+    inv = rr.inversions
+    if inv is None:
+        return {"count": 0, "total_us": 0.0, "worst": None}
+    worst = sorted((w for w in rr.waits if w.is_inversion), key=lambda w: -w.inverted)[:10]
+    return {"count": inv.count, "total_us": round(inv.total_us, 3),
+            "worst": [_wait_dict(rr, w) for w in worst]}
 
 
 def write_json(rr: RunResult, path: str) -> None:

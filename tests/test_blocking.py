@@ -132,3 +132,17 @@ def test_priority_inversion_rule_is_validated(text):
 def test_priority_inversion_rule_alone_is_a_valid_contract():
     c = parse(yaml.safe_load("version: 1\npriority_inversion: {max_us: 0}\n"))
     assert c.priority_inversion_max_us == 0 and c.sections == []
+
+
+def test_reports_include_inversions():
+    import json
+
+    from kevlens.report_html import render
+    from kevlens.report_machine import to_dict
+
+    rr = analyze(frame(False).trace(), C)
+    d = json.loads(json.dumps(to_dict(rr)))
+    pi = d["priority_inversion"]
+    assert pi["count"] == 1 and pi["worst"][0]["holder"].endswith("low")
+    assert pi["worst"][0]["ran_instead"][0]["prio"] == 20
+    assert "Priority inversion" in render(rr)
