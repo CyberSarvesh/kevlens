@@ -41,6 +41,7 @@ def build_parser() -> argparse.ArgumentParser:
                      help="contract file (default: ./kevlens.yaml if it exists)")
     chk.add_argument("--json", metavar="FILE", help="also write a JSON result (schema kevlens.result/1)")
     chk.add_argument("--junit", metavar="FILE", help="also write JUnit XML for CI test reports")
+    chk.add_argument("--html", metavar="FILE", help="also write a self-contained HTML report")
     chk.add_argument("--worst", type=int, default=5, metavar="N",
                      help="list the N worst executions of failing sections (default 5)")
     chk.add_argument("--allow-drops", action="store_true",
@@ -81,12 +82,15 @@ def run_analysis(args):
 
 
 def write_outputs(args, rr) -> None:
+    from .report_html import write_html
     from .report_machine import write_json, write_junit
 
     if getattr(args, "json", None):
         write_json(rr, args.json)
     if getattr(args, "junit", None):
         write_junit(rr, args.junit)
+    if getattr(args, "html", None):
+        write_html(rr, args.html)
 
 
 def cmd_check(args) -> int:
