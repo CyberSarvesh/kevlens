@@ -210,3 +210,19 @@ def test_chain_with_inheritance_has_no_inversion():
     rr = analyze(b.trace(), parse(yaml.safe_load("version: 1\npriority_inversion: {max_us: 0}\n")))
     (w,) = [w for w in rr.waits if w.waiter == CL]
     assert not w.is_inversion and rr.passed
+
+
+def test_send_wait_holder_is_the_server_that_then_receives():
+    """Server busy: the client is SEND-blocked until the server receives, and
+    the server's rm is logged just after the client moves to REPLY."""
+    b = TraceBuilder(pid=500, tid=1, name="client")
+    th(b, 0, (600, 1), "RUNNING", 15)
+    th(b, 10, (500, 1), "RUNNING", 20)
+    b.add(11, "sm", c=0, rcvid=4, p=600)
+    th(b, 12, (500, 1), "SEND", 20)
+    th(b, 12, (600, 1), "RUNNING", 20)
+    th(b, 300, (500, 1), "REPLY", 20)       # server calls MsgReceive ...
+    b.add(301, "rm", c=0, rcvid=4, p=500)   # ... and logs the receive after
+    th(b, 600, (500, 1), "READY", 20)
+    waits = {w.kind: w for w in find_waits(b.trace()) if w.waiter == (500, 1)}
+    assert waits["send"].holder == (600, 1) and waits["reply"].holder == (600, 1)

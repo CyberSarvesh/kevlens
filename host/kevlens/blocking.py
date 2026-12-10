@@ -141,6 +141,13 @@ def find_waits(tr: Trace) -> list[Wait]:
             # after the wait starts, when the server was not yet running).
             if i < len(rs) and rs[i][0] <= w.end and rs[i][1][0] == w.holder_pid:
                 w.holder = rs[i][1]
+    # A send wait ends when the server receives, and the server logs its rm
+    # just after that: the holder of a send wait is the server of the reply
+    # wait that follows it (same client, same send).
+    reply_of = {(w.waiter, w.sent): w.holder for w in waits if w.kind == "reply" and w.holder is not None}
+    for w in waits:
+        if w.kind == "send" and w.holder is None:
+            w.holder = reply_of.get((w.waiter, w.sent))
     waits = [w for w in waits if w.end > w.start]
     waits.sort(key=lambda w: w.start)
     return waits
