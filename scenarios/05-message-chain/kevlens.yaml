@@ -1,0 +1,11 @@
+# Scenario 5 contract. With default channels the worker inherits the
+# client's priority 30 and the request finishes in ~2 ms (QEMU timer jitter
+# included, the worst seen was 5.3 ms). With _NTO_CHF_FIXED_PRIORITY the
+# prio 20 hog preempts the prio 10 worker and both rules fail.
+version: 1
+priority_inversion: {max_us: 1000}
+sections:
+  ctrl_request:
+    description: prio 30 client, request goes client -> gateway -> worker
+    deadline_us: 6000
+    min_executions: 100
