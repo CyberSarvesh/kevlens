@@ -44,8 +44,8 @@ HTML, Perfetto, JSON and JUnit output with CI-friendly exit codes.
 | `target/include/kevlens.h` | Header-only instrumentation library (C, C++-compatible) | QNX |
 | `target/capture/` | `kevlens-capture` runner (wraps tracelogger) | QNX |
 | `target/export/` | `kevlens-export`, `.kev` → JSONL via libtraceparser | QNX |
-| `target/stress/` | Interference generators (CPU, memory, threads, message storms). *Planned* | QNX |
-| `scenarios/NN-name/` | Sample programs that each cause one timing problem + expected result. 01 done, 02-07 planned | QNX |
+| `scenarios/NN-name/` | Seven sample programs, each with a contract and a README of real results: healthy loop, overload, preemption, priority inversion, message chain, stress (the interference generators), regression workflow | QNX (07's script runs on the host) |
+| `scenarios/common/periodic.h` | Shared helpers: calibrated work, `SCHED_FIFO`, `pin_to_cpu()`, `sleep_until()` | QNX |
 | `host/kevlens/` | Python package: model, analyses, outputs, CLI | Host |
 | `tests/golden/` | Real exported captures (gzipped JSONL) with cross-checked expectations | Host |
 | `tools/` | `qemu-run.sh` (boot the QEMU target), `check-export.py` (exporter vs traceprinter) | Host |
@@ -66,6 +66,8 @@ HTML, Perfetto, JSON and JUnit output with CI-friendly exit codes.
 - `target/capture/kevlens-capture`, a ksh/POSIX sh script: tracelogger in wide
   mode for `-s` seconds in the background, the command under test, then
   kevlens-export. Exits with the command's status (70 on capture failure).
+  The raw trace goes to `/dev/shmem` so the disk driver stays out of the
+  measurement (D-012); `-k` moves it next to the export.
 - Fixed duration only so far; ring-buffer and streaming modes are not built.
 - `kevlens run` (host) drives it over SSH: upload, capture, fetch, check.
 - tracelogger 8.0 flags (from `use tracelogger` on target): `-w` wide, `-s <sec>` timed, `-f <file>` (`-` streams to stdout, a FIFO also works), `-r` ring, `-c` continuous, `-n` iterations, `-F <n>` class filtering, `-k`/`-b` buffer counts, `-S` max file size.
@@ -73,7 +75,10 @@ HTML, Perfetto, JSON and JUnit output with CI-friendly exit codes.
 ### Exporter
 - Native QNX C program linked statically against `libtraceparser.a` (the
   image ships no shared copy). Output schema: [EVENT_SCHEMA.md](EVENT_SCHEMA.md).
-  Verified against `traceprinter` with `tools/check-export.py`.
+  Verified against `traceprinter` with `tools/check-export.py` on every
+  committed capture that has its raw trace.
+- Every write is checked: a full disk gives exit 1 and no partial file. The
+  temporary event file sits next to the output, not in `/tmp`.
 - SDP 8.0 ships `libtraceparser` for the target only (checked 2026-12-09), so the on-target exporter is the only libtraceparser path. The host-side `traceprinter` is a possible cross-check.
 
 ### Host analyser (`host/kevlens/`)
@@ -85,11 +90,17 @@ Python ≥ 3.10, PyYAML only (D-002). Each stage is a module with tests:
 | `contracts.py` | Parse and validate `kevlens.yaml` ([CONTRACTS.md](CONTRACTS.md)) |
 | `sections.py` | Pair begin/end; releases from marks, or a period grid with phase-step detection; per-execution latency and response |
 | `analysis.py` | Contract checks and trace checks into one `RunResult` |
-| `explain.py` | Split each miss by thread state; who ran instead; main cause (D-008) |
+| `explain.py` | Split each miss by thread state; who ran instead (for the 20 worst, D-013); main cause (D-008); per-CPU timeline with prefix sums for long windows |
+| `blocking.py` | Mutex waits from `SYNC_MUTEX_LOCK` (address, protocol, owner), message waits from send/receive events, chains up to four hops, inheritance and priority inversion (D-009) |
+| `ticks.py` | Split start latency at the clock tick that woke the thread (D-010) |
+| `diff.py` | `kevlens diff`: compare two runs against fixed, half-split and control-run noise (D-011) |
 | `report_text.py`, `report_machine.py`, `report_html.py`, `perfetto.py` | Terminal, JSON/JUnit, HTML, Perfetto |
 | `remote.py`, `cli.py` | `kevlens run` over SSH; command line and exit codes |
 
-Analysing a 7 s, 91,000-event capture takes under 2 s on the development PC.
+Analysing a 7 s, 91,000-event capture takes under 2 s on the development PC;
+the 830,000-event stress captures take 19–28 s, about 10 s of it reading
+JSON, and ~780 MB of memory (TRACE_FINDINGS C-008). Memory per event is the
+next thing to improve for long captures.
 
 ## Open questions (must be settled with a real capture)
 
@@ -97,6 +108,6 @@ Analysing a 7 s, 91,000-event capture takes under 2 s on the development PC.
 |---|---|---|
 | Q1 | tracelogger captures thread state, priority and message-passing events on our QEMU image as root | VERIFIED (capture C-001, see TRACE_FINDINGS.md) |
 | Q2 | libtraceparser available and links on target; usable on host? | PARTLY: SDP 8.0 ships `libtraceparser.{a,so}` only under `target/qnx/{x86_64,aarch64le}/usr/lib` (no host build); header is `usr/include/sys/traceparser.h`. Host does ship a `traceprinter` binary (`host/linux/x86_64/usr/bin`). VERIFIED for the target: `kevlens-export` links `libtraceparser.a` statically and matches traceprinter (C-002, C-003). |
-| Q3 | Which kernel events show priority changes (inheritance boosts) and mutex / semaphore / message-passing blocking | PARTLY: blocking states, sync calls and COMM events confirmed in C-001. Inheritance boosts and `THSEND` not yet observed; scenarios 4 and 5 will test them |
+| Q3 | Which kernel events show priority changes (inheritance boosts) and mutex / semaphore / message-passing blocking | VERIFIED for mutexes and message passing: boosts appear as a THREADY of the owner at the waiter's priority (C-004), `THSEND` in C-006. The mutex owner word's encoding is empirical, not documented. Semaphores and condvars have no owner and are reported as blocking only |
 | Q4 | What the QNX Everywhere licence allows for CI | UNVERIFIED |
-| Q5 | Clock source and resolution of trace timestamps on QEMU vs Pi 5 | PARTLY: timestamps are cycle counts, 3,144,767,092 per second on QEMU/KVM (C-001). Under QEMU the timer clock can step against the cycle counter (TRACE_FINDINGS, C-003 section), which is why releases come from `kevlens_release()`. Pi 5 not yet tested |
+| Q5 | Clock source and resolution of trace timestamps on QEMU vs Pi 5 | PARTLY: timestamps are cycle counts, 3,144,767,092 per second on QEMU/KVM (C-001). Under QEMU the timer clock can step against the cycle counter (TRACE_FINDINGS, C-003 section), which is why releases come from `kevlens_release()`. Timed wake-ups are quantised to the 1 ms clock tick (`qtime nsec_inc`, C-007). Pi 5 not yet tested |
