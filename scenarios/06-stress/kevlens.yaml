@@ -1,0 +1,14 @@
+# Scenario 6 contract: under CPU, file and message load at lower
+# priorities, the prio 40 loop must keep its tail (p99) within 3 ms and
+# never take more than 10 ms. On QEMU a few executions stall for up to
+# 6 ms while the trace shows the loop running alone on its CPU (time the
+# host took from the virtual CPU, invisible to the guest), so a 2 ms hard
+# deadline would test QEMU rather than QNX. Run below the hogs (-P 8) the
+# loop is starved and both limits fail.
+version: 1
+sections:
+  ctrl_loop:
+    description: 500 Hz loop under lower-priority load
+    p99_response_us: 3000
+    deadline_us: 10000
+    min_executions: 2400
