@@ -1,0 +1,10 @@
+# Scenario 2 contract: every period must finish within 2 ms. The batch run
+# every 50th period takes ~2.5 ms on its own, so this contract fails, and
+# kevlens names the cause as long execution, not interference.
+version: 1
+sections:
+  ctrl_loop:
+    description: 500 Hz loop, prio 30, pinned to CPU 0
+    deadline_us: 2000
+    p99_exec_us: 1000
+    min_executions: 1000

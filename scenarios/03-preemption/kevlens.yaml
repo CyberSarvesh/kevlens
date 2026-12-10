@@ -1,0 +1,8 @@
+# Scenario 3 contract: the 500 Hz loop must finish within 2 ms of release.
+# A prio 40 telemetry burst on the same CPU sometimes takes the CPU away.
+version: 1
+sections:
+  ctrl_500hz:
+    description: 500 Hz loop, prio 30, pinned to CPU 0
+    deadline_us: 2000
+    min_executions: 1000
