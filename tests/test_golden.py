@@ -64,3 +64,37 @@ def test_early_starts_are_reported(rr):
     sec = rr.sections[0].section
     assert sec.early_starts == 19
     assert any("began before their release" in w for w in rr.warnings)
+
+
+# ---- C-003: same program, now logging kevlens_release() marks --------------
+
+GOLDEN_C003 = Path(__file__).parent / "golden" / "c003-healthy-loop-release-marks.jsonl.gz"
+
+
+@pytest.fixture(scope="module")
+def rr3():
+    return analyze(load(GOLDEN_C003), parse(yaml.safe_load(STARTER)))
+
+
+def test_c003_uses_exact_release_times(rr3):
+    assert len(rr3.trace.events) == 91_483 and rr3.trace.dropped == 0
+    sec = rr3.sections[0].section
+    assert sec.release_source == "marks" and sec.unmarked == 0
+    assert sec.threads == {(1859607, 1)}
+    # Measured on CLOCK_MONOTONIC by the program itself: it never woke early.
+    assert sec.early_starts == 0
+    assert not any("inferred" in w for w in rr3.warnings)
+
+
+def test_c003_numbers(rr3):
+    sr = rr3.sections[0]
+    # healthy_loop printed a self-measured mean execution of 315.2 us.
+    assert round(sr.stats["exec"].mean, 1) == 314.7
+    lat = sr.stats["start_latency"]
+    assert (round(lat.min, 1), round(lat.p50, 1), round(lat.max, 1)) == (280.9, 426.6, 1423.8)
+    assert len(sr.misses) == 94
+    w = sr.worst(1)[0]
+    assert w.seq == 754 and round(w.response_us, 1) == 1740.4
+    assert sr.breakdowns[754].cause == "late_wakeup"
+    assert sr.explanations[0] == ("94 miss(es): 92 by late timer wake-up, 1 by waiting for a CPU, "
+                                  "1 by long execution.")
