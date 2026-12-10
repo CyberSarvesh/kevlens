@@ -1,0 +1,172 @@
+"""Check a trace against timing contracts and produce one result object that
+every output format (terminal, JSON, JUnit, HTML, Perfetto) renders."""
+from __future__ import annotations
+
+from dataclasses import dataclass, field
+
+from . import __version__
+from .contracts import Contracts, SectionContract
+from .sections import Instance, Section, Stat, apply_no_period, apply_period, collect, stat
+from .trace import Trace
+
+METRIC_LABELS = {
+    "exec": "execution time",
+    "start_latency": "start latency",
+    "response": "response time",
+    "period": "period",
+}
+
+
+@dataclass
+class Check:
+    key: str            # e.g. "deadline_us", "p99_exec_us"
+    label: str          # human readable
+    limit: float | None
+    measured: float | None
+    unit: str
+    passed: bool
+    detail: str = ""
+
+
+@dataclass
+class SectionResult:
+    section: Section
+    contract: SectionContract | None
+    stats: dict[str, Stat] = field(default_factory=dict)
+    checks: list[Check] = field(default_factory=list)
+
+    @property
+    def name(self) -> str:
+        return self.section.name
+
+    @property
+    def misses(self) -> list[Instance]:
+        return [i for i in self.section.instances if i.missed]
+
+    @property
+    def passed(self) -> bool:
+        return all(c.passed for c in self.checks)
+
+    @property
+    def status(self) -> str:
+        if self.contract is None:
+            return "INFO"
+        return "PASS" if self.passed else "FAIL"
+
+    def worst(self, n: int = 5) -> list[Instance]:
+        key = (lambda i: i.response_us) if self.section.period_us else (lambda i: i.exec_us)
+        return sorted(self.section.instances, key=lambda i: -(key(i) or 0))[:n]
+
+
+@dataclass
+class RunResult:
+    trace: Trace
+    contracts: Contracts | None
+    sections: list[SectionResult]
+    trace_checks: list[Check] = field(default_factory=list)
+    warnings: list[str] = field(default_factory=list)
+    version: str = __version__
+
+    @property
+    def checked(self) -> list[SectionResult]:
+        return [s for s in self.sections if s.contract is not None]
+
+    @property
+    def failed(self) -> list[SectionResult]:
+        return [s for s in self.checked if not s.passed]
+
+    @property
+    def trace_ok(self) -> bool:
+        return all(c.passed for c in self.trace_checks)
+
+    @property
+    def passed(self) -> bool:
+        return self.trace_ok and not self.failed
+
+
+def _section_checks(tr: Trace, sr: SectionResult) -> None:
+    sec, c = sr.section, sr.contract
+    assert c is not None
+    n = len(sec.instances)
+    sr.checks.append(Check(
+        "min_executions", "executions observed", c.min_executions, n, "",
+        n >= c.min_executions,
+        "" if n >= c.min_executions else
+        "the section ran too rarely to judge; was it instrumented and did tracing cover it?"))
+    if c.deadline_us is not None:
+        misses = len(sr.misses)
+        worst = max((i.response_us for i in sec.instances if i.response_us is not None), default=None)
+        sr.checks.append(Check(
+            "deadline_us", f"deadline {c.deadline_us:g} µs", c.deadline_us, worst, "µs",
+            misses <= c.allowed_misses,
+            f"{misses} miss(es), {c.allowed_misses} allowed"))
+    for lim in c.limits:
+        s = sr.stats.get(lim.metric)
+        measured = s.get(lim.stat) if s else None
+        ok = measured is not None and measured <= lim.value_us
+        label = f"{lim.stat} {METRIC_LABELS[lim.metric]}"
+        sr.checks.append(Check(lim.key, label, lim.value_us, measured, "µs", ok,
+                               "" if measured is not None else "no measurements"))
+    if c.period_us and sec.observed_period_us:
+        drift = abs(sec.observed_period_us - c.period_us) / c.period_us
+        if drift > 0.01:
+            sr.checks.append(Check(
+                "period_us", "observed period matches contract", c.period_us,
+                sec.observed_period_us, "µs", False,
+                f"median start-to-start period is {sec.observed_period_us:.1f} µs; "
+                "release-based checks assume the contract period"))
+
+
+def analyze(tr: Trace, contracts: Contracts | None, allow_drops: bool = False) -> RunResult:
+    secs = collect(tr)
+    results: list[SectionResult] = []
+    for sid in sorted(secs):
+        sec = secs[sid]
+        c = contracts.for_section(sid, sec.name) if contracts else None
+        if c and c.period_us:
+            apply_period(tr, sec, c.period_us, c.deadline_us)
+        else:
+            apply_no_period(sec, c.deadline_us if c else None)
+        sr = SectionResult(sec, c)
+        for metric in ("exec", "start_latency", "response"):
+            s = stat(sec.values(metric))
+            if s:
+                sr.stats[metric] = s
+        per = sec.values("period")
+        if per:
+            sr.stats["period"] = stat([tr.us(p) for p in per])
+        if c:
+            _section_checks(tr, sr)
+        results.append(sr)
+
+    rr = RunResult(tr, contracts, results)
+    rr.trace_checks.append(Check(
+        "complete", "trace is complete (no events dropped)", 0, tr.dropped, "events",
+        tr.dropped == 0 or allow_drops,
+        "" if tr.dropped == 0 else
+        "the kernel dropped events; enlarge tracelogger buffers (-b/-k) or shorten the capture"))
+
+    if contracts:
+        for c in contracts.sections:
+            if not any(c.matches(s.section.sid, s.section.name) for s in results):
+                empty = Section(-1, c.name)
+                sr = SectionResult(empty, c)
+                sr.checks.append(Check(
+                    "min_executions", "executions observed", c.min_executions, 0, "", False,
+                    f"no section named {c.name!r} in the trace; check kevlens_name() is called "
+                    "after tracing starts"))
+                results.append(sr)
+    for s in results:
+        if s.section.early_starts and s.section.max_early_us > 50:
+            rr.warnings.append(
+                f"{s.name}: {s.section.early_starts} execution(s) began before their release "
+                f"(up to {s.section.max_early_us:.0f} µs early); the release grid assumes "
+                f"period {s.section.period_us:g} µs. An early timer expiry or a clock-source "
+                "mismatch can cause this.")
+        if s.section.unmatched_begins or s.section.unmatched_ends:
+            rr.warnings.append(
+                f"{s.name}: {s.section.unmatched_begins} begin(s) and {s.section.unmatched_ends} "
+                "end(s) without a partner (executions cut off at the trace edges are ignored)")
+    if not results:
+        rr.warnings.append("no kevlens sections found: instrument the program with kevlens.h")
+    return rr
