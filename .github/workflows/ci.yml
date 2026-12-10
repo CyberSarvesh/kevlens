@@ -1,0 +1,56 @@
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: tests (Python ${{ matrix.python }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        python: ["3.10", "3.11", "3.12", "3.13"]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python }}
+      - run: pip install -e ".[test]"
+      - run: pytest -q
+
+  # Runs kevlens the way a project's CI would, on the real QNX 8.0 capture in
+  # tests/golden. The healthy loop misses its 1 ms deadline 8 times under
+  # QEMU, so the expected exit code is 1 (contract failed), not 0.
+  golden-trace:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install .
+      - name: kevlens check on capture C-002
+        run: |
+          kevlens init ci-contract.yaml
+          set +e
+          kevlens check tests/golden/c002-healthy-loop.jsonl.gz -c ci-contract.yaml \
+            --html report.html --junit junit.xml --json result.json --perfetto trace.perfetto.json
+          code=$?
+          set -e
+          echo "kevlens exit code: $code"
+          test "$code" -eq 1
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: kevlens-report-c002
+          path: |
+            report.html
+            junit.xml
+            result.json
+            trace.perfetto.json
