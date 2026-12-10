@@ -25,7 +25,7 @@ CFLAGS  ?= -O2 -g
 CFLAGS  += -std=gnu11 -Wall -Wextra -Werror -Iinclude
 OUT     := build/$(ARCH)
 
-SCENARIOS := 01-healthy-loop/healthy_loop
+SCENARIOS := 01-healthy-loop/healthy_loop 04-priority-inversion/prio_inversion
 SCENARIO_BINS := $(addprefix $(OUT)/,$(notdir $(SCENARIOS)))
 
 all: $(OUT)/kevlens-export $(OUT)/kevlens-capture $(SCENARIO_BINS)

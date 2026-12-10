@@ -84,6 +84,28 @@ static inline void set_fifo_priority(int prio)
     }
 }
 
+/* Restrict the calling thread to one CPU, so threads of a scenario compete
+ * for the same processor. Exits with a message on failure. */
+static inline void pin_to_cpu(unsigned cpu)
+{
+    if (ThreadCtl(_NTO_TCTL_RUNMASK, (void *)(uintptr_t)(1u << cpu)) == -1) {
+        fprintf(stderr, "cannot pin thread to CPU %u: %s\n", cpu, strerror(errno));
+        exit(2);
+    }
+}
+
+/* Sleep until absolute CLOCK_MONOTONIC time `t`, retrying on signals. */
+static inline void sleep_until(const struct timespec *t)
+{
+    int rc;
+    while ((rc = clock_nanosleep(CLOCK_MONOTONIC, TIMER_ABSTIME, t, NULL)) == EINTR) {
+    }
+    if (rc != 0) {
+        fprintf(stderr, "clock_nanosleep: %s\n", strerror(rc));
+        exit(1);
+    }
+}
+
 static inline void timespec_add_ns(struct timespec *t, uint64_t ns)
 {
     t->tv_nsec += (long)(ns % 1000000000u);
