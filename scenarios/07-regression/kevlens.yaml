@@ -1,0 +1,9 @@
+# Scenario 7 contract, used for both runs of a regression comparison.
+# The deadline is generous on purpose: the point of this scenario is that
+# kevlens diff catches a slower build that still meets its deadline.
+version: 1
+sections:
+  ctrl_loop:
+    description: healthy_loop, 500 Hz, prio 20
+    deadline_us: 2000
+    min_executions: 1500
