@@ -59,7 +59,7 @@ def main():
     # PROCCREATE and PROCCREATE_NAME both render as "pc"; split them back.
     ours["PROCESS:PROCCREATE_NAME"] = sum(1 for e in events if e["k"] == "pc" and "n" in e)
     ours["PROCESS:PROCCREATE"] -= ours["PROCESS:PROCCREATE_NAME"]
-    user_ours = sum(ours[k] for k in ("kl_name", "kl_b", "kl_e", "kl_m", "u"))
+    user_ours = sum(ours[k] for k in ("kl_name", "kl_b", "kl_e", "kl_m", "kl_r", "u"))
 
     theirs = collections.Counter()
     tp_times = collections.defaultdict(list)
