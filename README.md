@@ -102,9 +102,33 @@ or capture on the target yourself (`kevlens-capture -s 10 ./my_app`) and run
 |---|---|
 | `kevlens check TRACE [-c kevlens.yaml]` | Check a trace. `--html`, `--junit`, `--json`, `--perfetto` write reports. Exit 0 pass, 1 fail, 2 bad contract, 3 unusable trace. |
 | `kevlens run -t USER@HOST -- CMD` | Upload, capture on the target, fetch, check. |
+| `kevlens diff BASE NEW [--control BASE2]` | Compare two runs; exit 1 on a timing regression beyond the measured noise. |
 | `kevlens info TRACE` | What is in a trace: system, processes, sections. |
 | `kevlens perfetto TRACE` | Open the trace in [ui.perfetto.dev](https://ui.perfetto.dev): CPU tracks, per-thread states, sections with misses highlighted. |
 | `kevlens init` | Write a starter contract. |
+
+## Scenarios
+
+Seven sample programs in [`scenarios/`](scenarios), each causing one timing
+problem, with a contract and a README of what kevlens reported on real runs:
+
+| # | Scenario | What kevlens says |
+|---|---|---|
+| 1 | healthy loop | passes; misses on QEMU are late timer wake-ups |
+| 2 | overload | 101 misses, 89 by long execution |
+| 3 | preemption | 124 misses, 97 by waiting for a CPU, naming the prio 40 thread |
+| 4 | priority inversion | without inheritance: 216 misses, all priority inversion, naming the medium-priority thread; with `PTHREAD_PRIO_INHERIT`: passes, showing the boost |
+| 5 | message-passing chain | client → gateway → worker; a fixed-priority worker channel inverts through two hops (worst wait 45.7 ms) |
+| 6 | stress | CPU, file and message load; prio 40 passes, prio 8 fails blaming the hogs |
+| 7 | regression | base, candidate and control runs; `kevlens diff` flags the slower build only |
+
+Example, scenario 4 without inheritance (golden C-004):
+
+```
+#194 (19027 µs): ... blocked 18233 µs in MUTEX on mutex 0x13c56c2050 (protocol none)
+held by prio_inversion[2555927] low (prio 10). PRIORITY INVERSION:
+prio_inversion[2555927] med (prio 20) ran 11512 µs while a prio 30 thread waited.
+```
 
 ## Reports
 
@@ -128,21 +152,26 @@ the captures showed, including the mistakes along the way.
   identical timestamps (`tools/check-export.py`).
 - Execution times from the trace agree with the program's own `ClockCycles()`
   measurement (314.7 vs 315.2 µs mean on C-003).
-- 65 tests, including golden tests that pin numbers from two real captures.
+- 106 tests, including golden tests that pin the verdicts and explanations
+  of eleven real captures, and a CI step that checks every scenario's exit
+  code through the command line.
+- Priority inheritance, server priority inheritance, `THSEND` and the 1 ms
+  clock tick were each confirmed in a capture before the analyser relied on
+  them ([TRACE_FINDINGS](docs/TRACE_FINDINGS.md) C-004 to C-008).
 
 ## Status
 
 Works today, on QNX 8.0 under QEMU x86_64: instrumentation, capture, export,
-contracts, release-based latency, miss explanations, all five report formats
+contracts, release-based latency split at the clock tick, miss explanations,
+mutex and message-passing blocking chains, priority-inversion detection,
+run-to-run regression checks, all seven scenarios, all five report formats
 and CI. Not done yet:
 
-- scenarios 2 to 7 (overload, priority inversion and inheritance, message
-  passing chains, stress, regression);
-- detecting priority inversion and following blocking chains across processes;
-- comparing two runs for regressions;
 - measuring the instrumentation's own overhead directly (C-002 suggests a few
   µs per call on QEMU);
-- testing on a Raspberry Pi 5.
+- testing on a Raspberry Pi 5;
+- lower memory use for very long captures (~780 MB for 830,000 events);
+- priority-ceiling mutexes are decoded but not yet exercised by a scenario.
 
 ## Documentation
 
