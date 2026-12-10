@@ -100,3 +100,57 @@ ignore**, and must be measured directly before we publish overhead numbers.
   followed by an early-looking next period. Jitter must therefore be measured
   against the *intended release time*, not only start-to-start, or a single
   late wake-up is counted twice.
+
+## Captures C-003 and the release-time question (2026-12-10)
+
+### Release grids are a guess, and two runs guessed differently
+Without knowing when each execution was meant to start, kevlens inferred
+releases from a fixed 2000 µs grid anchored at the least-delayed executions.
+Two QEMU runs of the same program broke that in different ways:
+
+- **C-002**: 2 of 2000 executions started ~1.1 ms ahead of the grid the
+  other 1998 follow. Anchoring at the minimum would shift every latency by
+  ~1 ms; anchoring at the 1st percentile does not.
+- **An uncommitted run of 1,480 executions**: about 1.5 % of executions sat
+  ~1.1 ms ahead of the main group, and from execution ~1300 the whole grid
+  moved ~0.95 ms earlier against the cycle counter and stayed there. The
+  1st-percentile anchor landed on the moved grid and 1,267 executions
+  looked like misses. The period, fitted over the whole run, was 1999.989 µs
+  (6 ppm from nominal), so this was a step, not drift.
+
+From begin/end marks alone it is impossible to tell whether the outliers
+woke early or the main group woke late.
+
+### Ground truth: kevlens_release()
+`kevlens_release()` logs, at wake-up, how late the thread is on
+CLOCK_MONOTONIC. `clock_gettime(CLOCK_MONOTONIC)` has nanosecond resolution
+here (952 distinct values of `late_ns mod 1000` in 2,981 samples).
+
+| Run | Executions | Woke early | Start latency min / p50 / p99 / max |
+|---|---|---|---|
+| first run with marks | 2,981 | 0 | 40 / 205 / 436 / 1,664 µs (at the mark) |
+| C-003 (golden) | 2,977 | 0 | 281 / 427 / 879 / 1,424 µs |
+
+The program **never** woke before its release. Wake-up latency on QEMU/KVM
+varies widely between runs (median 205 µs in one, 427 µs in the next).
+
+On the first run with marks, analysing the same trace with the marks hidden
+(grid mode) understated start latency by 124 µs at the median and found 17
+of the 19 real misses: a grid measures jitter relative to the least-delayed
+wake-up, not latency.
+
+### Where the time goes in a miss
+Explanations from C-002 and C-003 show the same pattern on QEMU: the thread
+stays in NANOSLEEP well past its release, then sits READY on its CPU while
+the kernel's per-CPU clock thread (`procnto-smp-instr` `clock_cpu_N`,
+priority 254) runs, **even though the other CPU is idle** for that time.
+In C-003, 92 of 94 misses are dominated by the late wake-up.
+
+### Cross-checks of C-003
+- `tools/check-export.py`: all counts match `traceprinter`, all 19,351
+  THRUNNING timestamps identical. traceprinter decodes the release event
+  independently: event 964, `d0:0x00400000 d1:0x000752bb` = id 1, seq 0,
+  479,931 ns late.
+- Mean execution time 314.7 µs from the trace vs 315.2 µs measured by the
+  program with `ClockCycles()`.
+
