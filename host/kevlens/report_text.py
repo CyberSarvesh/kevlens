@@ -64,10 +64,10 @@ def _section(out, st: Style, rr: RunResult, sr: SectionResult, worst: int) -> No
         detail = f"  {st.dim(c.detail)}" if c.detail else ""
         print(f"    {mark} {body}{detail}", file=out)
     if sr.status == "FAIL" and sec.instances and worst:
-        key = "response" if sec.period_us else "exec"
+        key = "response" if sec.has_releases else "exec"
         print(st.dim(f"      worst {key} times:"), file=out)
         for i in sr.worst(worst):
-            val = i.response_us if sec.period_us else i.exec_us
+            val = i.response_us if sec.has_releases else i.exec_us
             extra = ""
             if i.start_latency_us is not None:
                 extra = f"  (started {fmt_us(i.start_latency_us)} late, ran {fmt_us(i.exec_us)})"
@@ -92,10 +92,16 @@ def render(rr: RunResult, out=None, color: bool | None = None, worst: int = 5) -
         print(st.dim(f"  contracts: {rr.contracts.path}"), file=out)
 
     for c in rr.trace_checks:
-        if not c.passed:
-            print(f"\n{st.red('FAIL')}  {c.label}: {c.measured:,} events dropped  {st.dim(c.detail)}", file=out)
-        elif c.measured:
-            print(f"\n{st.yellow('WARN')}  {c.measured:,} events dropped (allowed by --allow-drops)", file=out)
+        if c.key == "complete":
+            if not c.passed:
+                print(f"\n{st.red('FAIL')}  {c.label}: {c.measured:,} events dropped  {st.dim(c.detail)}", file=out)
+            elif c.measured:
+                print(f"\n{st.yellow('WARN')}  {c.measured:,} events dropped (allowed by --allow-drops)", file=out)
+        else:
+            badge = st.green("PASS") if c.passed else st.red("FAIL")
+            print(f"\n{badge}  {c.label}: worst {fmt_us(c.measured)}", file=out)
+            if c.detail:
+                print(f"      {c.detail}", file=out)
 
     for sr in rr.sections:
         _section(out, st, rr, sr, worst)

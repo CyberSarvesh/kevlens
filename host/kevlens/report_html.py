@@ -61,7 +61,7 @@ def _ticks(lo: float, hi: float, n: int = 5) -> list[float]:
 def scatter(sr: SectionResult, tr, W=1000, H=240) -> str:
     """Each execution's response (or exec) time against time in the trace."""
     sec = sr.section
-    key = "response" if sec.period_us else "exec"
+    key = "response" if sec.has_releases else "exec"
     pts = [(tr.rel_us(i.begin) / 1e6, (i.response_us if key == "response" else i.exec_us) or 0, i.missed, i.seq)
            for i in sec.instances]
     if not pts:
@@ -198,7 +198,7 @@ def _section(rr: RunResult, sr: SectionResult) -> str:
         o.append("</table>")
 
     if sec.instances:
-        what = "Response time (release to end)" if sec.period_us else "Execution time"
+        what = "Response time (release to end)" if sec.has_releases else "Execution time"
         o.append(f"<h3>{what} of every execution</h3>{scatter(sr, tr)}")
         o.append(f"<h3>Execution time histogram</h3>{histogram(sr)}")
     if sr.breakdowns:

@@ -22,6 +22,7 @@ from dataclasses import dataclass, field
 from .trace import ThreadKey, Trace
 
 CAUSE_TEXT = {
+    "priority_inversion": "priority inversion",
     "late_wakeup": "late timer wake-up",
     "cpu_wait": "waiting for a CPU",
     "long_exec": "long execution",
@@ -40,6 +41,8 @@ class Breakdown:
     idle_us: float = 0.0
     cause: str = ""
     cause_us: float = 0.0
+    waits: list = field(default_factory=list)         # blocking.Wait objects within the window
+    wait_text: list[str] = field(default_factory=list)
 
     def as_dict(self) -> dict:
         return {"seq": self.seq, "window_us": round(self.window_us, 3),
@@ -47,7 +50,11 @@ class Breakdown:
                 "running_us": round(self.running_us, 3),
                 "blocked_us": {k: round(v, 3) for k, v in self.blocked_us.items()},
                 "ran_instead": [{"thread": l, "prio": p, "us": round(u, 3)} for l, p, u in self.ran_instead],
-                "idle_cpu_us": round(self.idle_us, 3), "cause": self.cause, "cause_us": round(self.cause_us, 3)}
+                "idle_cpu_us": round(self.idle_us, 3), "cause": self.cause, "cause_us": round(self.cause_us, 3),
+                "waits": [{"kind": w.kind, "object": w.obj, "protocol": w.protocol or None,
+                           "holder": None if w.holder is None else list(w.holder),
+                           "inversion": w.is_inversion, "boosted_to": w.boosted_to} for w in self.waits],
+                "wait_text": self.wait_text}
 
 
 class CpuTimeline:
@@ -62,10 +69,12 @@ class CpuTimeline:
         self.per = dict(per)
         self.starts = {c: [x[0] for x in v] for c, v in self.per.items()}
 
-    def overlap(self, a: int, b: int) -> dict[tuple[ThreadKey, int | None], int]:
-        """Cycles each (thread, prio) ran within [a, b), summed over all CPUs."""
+    def overlap(self, a: int, b: int, cpus=None) -> dict[tuple[ThreadKey, int | None], int]:
+        """Cycles each (thread, prio) ran within [a, b), summed over ``cpus`` (default all)."""
         out: Counter = Counter()
         for c, runs in self.per.items():
+            if cpus is not None and c not in cpus:
+                continue
             st = self.starts[c]
             i = max(0, bisect_right(st, a) - 1)
             while i < len(runs) and runs[i][0] < b:
@@ -82,7 +91,8 @@ def _is_idle(tr: Trace, key: ThreadKey) -> bool:
     return key[0] == 1 and name.startswith("idle")
 
 
-def breakdown(tr: Trace, tl: CpuTimeline, inst, median_exec_us: float) -> Breakdown | None:
+def breakdown(tr: Trace, tl: CpuTimeline, inst, median_exec_us: float,
+              waits_of: dict | None = None) -> Breakdown | None:
     if inst.thread is None:
         return None
     a = min(inst.release if inst.release is not None else inst.begin, inst.begin)
@@ -103,20 +113,32 @@ def breakdown(tr: Trace, tl: CpuTimeline, inst, median_exec_us: float) -> Breakd
             bd.late_wakeup_us += d
         else:
             bd.blocked_us[s.state] = bd.blocked_us.get(s.state, 0.0) + d
+    from .blocking import _last_cpu
+
     others: Counter = Counter()
     for lo, hi in ready:
+        # Who held the thread's own CPU (the one it last ran on); idle time on
+        # any CPU is reported separately, as a hint about affinity or migration.
+        cpu = _last_cpu(tr, inst.thread, lo)
         for (key, prio), cyc in tl.overlap(lo, hi).items():
             if key == inst.thread:
                 continue
             if _is_idle(tr, key):
                 bd.idle_us += tr.us(cyc)
-            else:
+        own = tl.overlap(lo, hi, cpus=None if cpu is None else [cpu])
+        for (key, prio), cyc in own.items():
+            if key != inst.thread and not _is_idle(tr, key):
                 others[(key, prio)] += cyc
     bd.ran_instead = [(tr.thread_label(k), p, tr.us(c)) for (k, p), c in others.most_common(3)]
     cands = {"late_wakeup": bd.late_wakeup_us, "cpu_wait": bd.cpu_wait_us,
              "long_exec": max(0.0, bd.running_us - median_exec_us)}
+    from .blocking import describe_wait
+
+    bd.waits = [w for w in (waits_of or {}).get(inst.thread, []) if w.start < b and w.end > a]
+    bd.wait_text = [describe_wait(tr, w, a, b) for w in sorted(bd.waits, key=lambda w: -(w.end - w.start))[:2]]
+    inverted_states = {"MUTEX" if w.kind == "mutex" else w.kind.upper() for w in bd.waits if w.is_inversion}
     for st, d in bd.blocked_us.items():
-        cands[f"blocked:{st}"] = d
+        cands["priority_inversion" if st in inverted_states else f"blocked:{st}"] = d
     bd.cause, bd.cause_us = max(cands.items(), key=lambda kv: kv[1])
     return bd
 
@@ -142,8 +164,10 @@ def describe(tr: Trace, inst, bd: Breakdown) -> str:
         if d >= 1:
             parts.append(f"blocked {d:.0f} µs in {st}")
     parts.append(f"ran {bd.running_us:.0f} µs")
-    return (f"#{inst.seq} ({inst.response_us:.0f} µs): " + "; ".join(parts) +
-            f". Main cause: {cause_text(bd.cause)}.")
+    text = f"#{inst.seq} ({inst.response_us:.0f} µs): " + "; ".join(parts) + f". Main cause: {cause_text(bd.cause)}."
+    for wt in bd.wait_text:
+        text += f" It {wt}."
+    return text
 
 
 def explain(rr, max_detail: int = 5) -> None:
@@ -153,11 +177,11 @@ def explain(rr, max_detail: int = 5) -> None:
         misses = sr.misses
         if not misses:
             continue
-        tl = tl or CpuTimeline(rr.trace)
+        tl = tl or getattr(rr, "timeline", None) or CpuTimeline(rr.trace)
         med = sr.stats["exec"].p50 if "exec" in sr.stats else 0.0
         bds = {}
         for i in misses:
-            bd = breakdown(rr.trace, tl, i, med)
+            bd = breakdown(rr.trace, tl, i, med, getattr(rr, "waits_of", None))
             if bd:
                 bds[i.seq] = bd
         sr.breakdowns = bds

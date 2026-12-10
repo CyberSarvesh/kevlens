@@ -56,7 +56,7 @@ class SectionResult:
         return "PASS" if self.passed else "FAIL"
 
     def worst(self, n: int = 5) -> list[Instance]:
-        key = (lambda i: i.response_us) if self.section.period_us else (lambda i: i.exec_us)
+        key = (lambda i: i.response_us) if self.section.has_releases else (lambda i: i.exec_us)
         return sorted(self.section.instances, key=lambda i: -(key(i) or 0))[:n]
 
 
@@ -68,6 +68,10 @@ class RunResult:
     trace_checks: list[Check] = field(default_factory=list)
     warnings: list[str] = field(default_factory=list)
     version: str = __version__
+    waits: list = field(default_factory=list)          # blocking.Wait, whole trace
+    waits_of: dict = field(default_factory=dict)       # waiter -> [Wait]
+    inversions: object = None                          # blocking.InversionSummary
+    timeline: object = None
 
     @property
     def checked(self) -> list[SectionResult]:
@@ -79,11 +83,16 @@ class RunResult:
 
     @property
     def trace_ok(self) -> bool:
-        return all(c.passed for c in self.trace_checks)
+        """The trace itself is usable (completeness)."""
+        return all(c.passed for c in self.trace_checks if c.key == "complete")
+
+    @property
+    def rules_ok(self) -> bool:
+        return all(c.passed for c in self.trace_checks if c.key != "complete")
 
     @property
     def passed(self) -> bool:
-        return self.trace_ok and not self.failed
+        return self.trace_ok and self.rules_ok and not self.failed
 
 
 def _section_checks(tr: Trace, sr: SectionResult) -> None:
@@ -184,6 +193,26 @@ def analyze(tr: Trace, contracts: Contracts | None, allow_drops: bool = False) -
                 "end(s) without a partner (executions cut off at the trace edges are ignored)")
     if not results:
         rr.warnings.append("no kevlens sections found: instrument the program with kevlens.h")
-    from .explain import explain
+    from .blocking import assess, find_waits, summarize
+    from .explain import CpuTimeline, explain
+
+    rr.timeline = CpuTimeline(tr)
+    rr.waits = find_waits(tr)
+    assess(tr, rr.waits, rr.timeline)
+    for w in rr.waits:
+        rr.waits_of.setdefault(w.waiter, []).append(w)
+    rr.inversions = summarize(tr, rr.waits)
+    pi = contracts.priority_inversion_max_us if contracts else None
+    if pi is not None:
+        bad = summarize(tr, rr.waits, min_us=pi)
+        detail = ""
+        if bad.worst is not None:
+            from .blocking import describe_wait
+            w = bad.worst
+            detail = (f"{bad.count} inversion(s) over {pi:g} µs; worst: {tr.thread_label(w.waiter)} "
+                      f"at {tr.rel_us(w.start) / 1e6:.4f} s {describe_wait(tr, w)}")
+        worst_us = tr.us(bad.worst.inverted) if bad.worst else 0.0
+        rr.trace_checks.append(Check("priority_inversion", f"no priority inversion over {pi:g} µs", pi,
+                                     round(worst_us, 3), "µs", bad.count == 0, detail))
     explain(rr)
     return rr

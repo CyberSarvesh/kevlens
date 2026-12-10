@@ -116,6 +116,11 @@ class Section:
     release_source: str = "begin"   # "marks", "grid" or "begin"
     unmarked: int = 0               # executions without a release mark (marks mode)
 
+    @property
+    def has_releases(self) -> bool:
+        """Release times exist (from marks or a grid), so response != exec."""
+        return self.release_source in ("marks", "grid")
+
     def values(self, metric: str) -> list[float]:
         if metric == "exec":
             return [i.exec_us for i in self.instances]

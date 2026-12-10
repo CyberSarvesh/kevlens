@@ -12,6 +12,10 @@ Example (``kevlens.yaml``)::
         p99_exec_us: 600          # begin -> end, 99th percentile
         min_executions: 100       # fail if the section barely ran
 
+A top-level ``priority_inversion: {max_us: N}`` fails the run if any thread
+waits on a lower-priority holder that is preempted by threads below the
+waiter's priority for more than N µs in total.
+
 Limit keys have the form ``<stat>_<metric>_us`` where ``stat`` is one of
 ``max``, ``p50``, ``p90``, ``p99``, ``p999`` and ``metric`` is one of:
 
@@ -81,6 +85,7 @@ class SectionContract:
 class Contracts:
     path: str
     sections: list[SectionContract]
+    priority_inversion_max_us: float | None = None
 
     def for_section(self, sid: int, sname: str) -> SectionContract | None:
         return next((c for c in self.sections if c.matches(sid, sname)), None)
@@ -102,11 +107,20 @@ def parse(data, path: str = "<contracts>") -> Contracts:
     if data.get("version") != 1:
         raise ContractError(f"{path}: unsupported or missing 'version' (expected 1)",
                             "add 'version: 1' at the top of the file")
-    secs = data.get("sections")
-    if not isinstance(secs, dict) or not secs:
+    secs = data.get("sections", {})
+    pi = data.get("priority_inversion")
+    pi_max = None
+    if pi is not None:
+        if not isinstance(pi, dict) or set(pi) != {"max_us"}:
+            raise ContractError(f"{path}: priority_inversion must be a mapping with max_us",
+                                "example: priority_inversion: {max_us: 0}")
+        pi_max = _num(pi["max_us"], f"{path}: priority_inversion", "max_us")
+    if pi is None and (not isinstance(secs, dict) or not secs):
         raise ContractError(f"{path}: 'sections' must map section names to their limits",
                             "see the example in docs/CONTRACTS.md")
-    unknown_top = set(data) - {"version", "sections"}
+    if not isinstance(secs, dict):
+        raise ContractError(f"{path}: 'sections' must map section names to their limits")
+    unknown_top = set(data) - {"version", "sections", "priority_inversion"}
     if unknown_top:
         raise ContractError(f"{path}: unknown top-level key(s): {', '.join(sorted(unknown_top))}")
 
@@ -138,7 +152,7 @@ def parse(data, path: str = "<contracts>") -> Contracts:
                     "valid keys: " + ", ".join(sorted(PLAIN_KEYS)) +
                     ", or limits like max_exec_us, p99_response_us, max_start_latency_us")
         out.append(sc)
-    return Contracts(path, out)
+    return Contracts(path, out, pi_max)
 
 
 def load(path: str | Path) -> Contracts:
