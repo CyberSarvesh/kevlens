@@ -42,6 +42,8 @@ def build_parser() -> argparse.ArgumentParser:
     chk.add_argument("--json", metavar="FILE", help="also write a JSON result (schema kevlens.result/1)")
     chk.add_argument("--junit", metavar="FILE", help="also write JUnit XML for CI test reports")
     chk.add_argument("--html", metavar="FILE", help="also write a self-contained HTML report")
+    chk.add_argument("--perfetto", metavar="FILE",
+                     help="also write a trace for ui.perfetto.dev with sections and misses marked")
     chk.add_argument("--worst", type=int, default=5, metavar="N",
                      help="list the N worst executions of failing sections (default 5)")
     chk.add_argument("--allow-drops", action="store_true",
@@ -51,6 +53,13 @@ def build_parser() -> argparse.ArgumentParser:
     chk.add_argument("--no-color", action="store_true", default=argparse.SUPPRESS,
                      help="disable coloured output")
     chk.set_defaults(func=cmd_check)
+
+    pf = sub.add_parser("perfetto", help="convert a trace for ui.perfetto.dev / chrome://tracing")
+    pf.add_argument("trace", help="kevlens-export output (.jsonl or .jsonl.gz)")
+    pf.add_argument("-o", "--output", metavar="FILE", help="output file (default: TRACE stem + .perfetto.json)")
+    pf.add_argument("-c", "--contracts", metavar="YAML", help="mark executions that miss their contract")
+    pf.add_argument("--no-states", action="store_true", help="omit per-thread kernel state tracks (smaller file)")
+    pf.set_defaults(func=cmd_perfetto)
 
     ini = sub.add_parser("init", help="write a starter kevlens.yaml contract file")
     ini.add_argument("path", nargs="?", default="kevlens.yaml")
@@ -91,6 +100,9 @@ def write_outputs(args, rr) -> None:
         write_junit(rr, args.junit)
     if getattr(args, "html", None):
         write_html(rr, args.html)
+    if getattr(args, "perfetto", None):
+        from .perfetto import write as write_perfetto
+        write_perfetto(rr.trace, args.perfetto, rr)
 
 
 def cmd_check(args) -> int:
@@ -110,6 +122,19 @@ def cmd_check(args) -> int:
     if not rr.trace_ok:
         return EXIT_TRACE
     return EXIT_PASS if rr.passed else EXIT_FAIL
+
+
+def cmd_perfetto(args) -> int:
+    from pathlib import Path
+
+    from .perfetto import write as write_perfetto
+
+    rr = run_analysis(args)
+    out = args.output or str(Path(args.trace).name.split(".")[0] + ".perfetto.json")
+    n = write_perfetto(rr.trace, out, rr, states=not args.no_states)
+    print(f"wrote {out}: {n:,} trace events. Open it at https://ui.perfetto.dev (processed locally in "
+          "your browser) or chrome://tracing")
+    return EXIT_PASS
 
 
 def cmd_init(args) -> int:
