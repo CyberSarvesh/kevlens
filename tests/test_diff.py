@@ -149,3 +149,19 @@ def test_control_run_spread_counts_as_noise():
     assert not res.regressed                                       # 80 < 2 x 50
     much = analyze(loop(phase_us=500, exec_us=520), None)
     assert compare(base, much, control=drifted).regressed          # 220 > 2 x 50
+
+
+def test_contract_limit_on_latency_after_the_clock_tick():
+    c = parse(yaml.safe_load("version: 1\nsections:\n  ctrl_loop: {p99_after_tick_us: 100, p99_start_latency_us: 500}\n"))
+    sr = analyze(loop(phase_us=100), c).sections[0]      # 900 us to the tick, 70 us after it
+    checks = {ch.key: ch for ch in sr.checks}
+    assert checks["p99_after_tick_us"].passed and checks["p99_after_tick_us"].label == "p99 start latency after the clock tick"
+    assert not checks["p99_start_latency_us"].passed
+
+
+def test_tick_limit_without_a_split_says_why():
+    b = TraceBuilder()
+    b.name(1, "ctrl_loop").periodic(1, 50, 2000, 100, marks=True)   # no thread states, no clock thread
+    c = parse(yaml.safe_load("version: 1\nsections:\n  ctrl_loop: {max_after_tick_us: 100}\n"))
+    (ch,) = [x for x in analyze(b.trace(), c).sections[0].checks if x.key == "max_after_tick_us"]
+    assert not ch.passed and "no clock-tick split" in ch.detail

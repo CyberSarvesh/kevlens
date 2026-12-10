@@ -117,11 +117,18 @@ def _section_checks(tr: Trace, sr: SectionResult) -> None:
         s = sr.stats.get(lim.metric)
         measured = s.get(lim.stat) if s else None
         ok = measured is not None and measured <= lim.value_us
-        label = f"{lim.stat} {METRIC_LABELS[lim.metric]}"
+        label = f"{lim.stat} {METRIC_LABELS[lim.metric].strip()}"
+        if lim.metric in ("tick_wait", "after_tick"):
+            label = f"{lim.stat} start latency {'after the clock tick' if lim.metric == 'after_tick' else 'to the clock tick'}"
         why = ""
         if measured is None:
-            why = ("no release times: add period_us or call kevlens_release()"
-                   if lim.metric in ("start_latency", "response") else "no measurements")
+            if lim.metric in ("tick_wait", "after_tick"):
+                why = ("no clock-tick split: needs release times, the thread asleep at its releases "
+                       "and a kernel clock thread run before each wake-up")
+            elif lim.metric in ("start_latency", "response"):
+                why = "no release times: add period_us or call kevlens_release()"
+            else:
+                why = "no measurements"
         sr.checks.append(Check(lim.key, label, lim.value_us, measured, "µs", ok, why))
     if c.period_us and sec.observed_period_us:
         drift = abs(sec.observed_period_us - c.period_us) / c.period_us

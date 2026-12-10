@@ -21,11 +21,14 @@ Limit keys have the form ``<stat>_<metric>_us`` where ``stat`` is one of
 
 * ``exec``          begin to end of one execution;
 * ``start_latency`` release to begin (release jitter);
-* ``response``      release to end.
+* ``tick_wait``     release to the clock tick that woke the thread;
+* ``after_tick``    that clock tick to begin: start latency without the
+                    timer resolution (see ticks.py);
+* ``response``      release to end;
+* ``period``        begin to the next begin.
 
 Release times come from ``kevlens_release()`` marks when the program logs
 them, otherwise from the ``period_us`` grid.
-* ``period``        begin to the next begin.
 """
 from __future__ import annotations
 
@@ -38,8 +41,8 @@ import yaml
 from .errors import ContractError
 
 STATS = ("max", "p50", "p90", "p99", "p999")
-METRICS = ("exec", "start_latency", "response", "period")
-LIMIT_RE = re.compile(r"^(max|p50|p90|p99|p999)_(exec|start_latency|response|period)_us$")
+METRICS = ("exec", "start_latency", "tick_wait", "after_tick", "response", "period")
+LIMIT_RE = re.compile(r"^(max|p50|p90|p99|p999)_(exec|start_latency|tick_wait|after_tick|response|period)_us$")
 PLAIN_KEYS = {"period_us", "deadline_us", "allowed_misses", "min_executions", "description"}
 
 #: Starter contract written by ``kevlens init``.
