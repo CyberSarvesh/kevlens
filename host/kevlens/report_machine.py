@@ -35,9 +35,9 @@ def to_dict(rr: RunResult, worst: int = 10) -> dict:
                        "response_us": _r(i.response_us), "missed": i.missed}
                       for i in sr.worst(worst)],
         }
-        expl = getattr(sr, "explanations", None)
-        if expl:
-            d["explanations"] = expl
+        if sr.explanations:
+            d["explanations"] = sr.explanations
+            d["miss_breakdowns"] = [b.as_dict() for b in sr.breakdowns.values()]
         secs.append(d)
     return {
         "schema": RESULT_SCHEMA,
@@ -88,7 +88,7 @@ def to_junit(rr: RunResult) -> ET.Element:
                 for i in sr.worst(5):
                     lines.append(f"  #{i.seq} at {rr.trace.rel_us(i.begin) / 1e6:.4f}s exec={_r(i.exec_us)}us "
                                  f"response={_r(i.response_us)}us")
-                lines += getattr(sr, "explanations", None) or []
+                lines += sr.explanations
                 f.text = "\n".join(lines)
         s.set("tests", str(len(sr.checks)))
         s.set("failures", str(nfail))

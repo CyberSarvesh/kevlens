@@ -34,6 +34,8 @@ class SectionResult:
     contract: SectionContract | None
     stats: dict[str, Stat] = field(default_factory=dict)
     checks: list[Check] = field(default_factory=list)
+    explanations: list[str] = field(default_factory=list)
+    breakdowns: dict = field(default_factory=dict)   # seq -> explain.Breakdown
 
     @property
     def name(self) -> str:
@@ -169,4 +171,6 @@ def analyze(tr: Trace, contracts: Contracts | None, allow_drops: bool = False) -
                 "end(s) without a partner (executions cut off at the trace edges are ignored)")
     if not results:
         rr.warnings.append("no kevlens sections found: instrument the program with kevlens.h")
+    from .explain import explain
+    explain(rr)
     return rr

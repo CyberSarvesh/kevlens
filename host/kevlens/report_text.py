@@ -74,7 +74,7 @@ def _section(out, st: Style, rr: RunResult, sr: SectionResult, worst: int) -> No
             flag = st.red(" MISS") if i.missed else ""
             print(f"        #{i.seq:<6} at {tr.rel_us(i.begin) / 1e6:8.4f} s  {fmt_us(val):>10}{extra}{flag}",
                   file=out)
-        expl = getattr(sr, "explanations", None)
+        expl = sr.explanations
         if expl:
             print(st.dim("      why:"), file=out)
             for line in expl:
