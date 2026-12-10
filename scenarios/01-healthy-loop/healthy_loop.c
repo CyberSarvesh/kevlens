@@ -59,6 +59,7 @@ int main(int argc, char **argv)
             fprintf(stderr, "clock_nanosleep: %s\n", strerror(rc));
             return 1;
         }
+        kevlens_release(SECTION_CTRL_LOOP, i, &next);
         uint64_t t0 = ClockCycles();
         kevlens_begin(SECTION_CTRL_LOOP, i);
         do_work(units);
