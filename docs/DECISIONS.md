@@ -85,6 +85,77 @@ kernel states: asleep after release (late wake-up), READY (waiting for a
 CPU, with who ran instead), blocking states, and running. The "main cause"
 is the largest of those, counting only running time beyond the section's
 median. This is simple enough to state in one sentence, and every number
-in it can be checked in Perfetto. It does not yet follow blocking chains
-across processes (planned).
+in it can be checked in Perfetto. Blocking is followed through mutex
+owners and message-passing servers since D-009.
 
+## D-009 · Priority inversion is measured, not inferred from priorities
+**Date:** 2026-12-10 · **Status:** accepted
+
+A wait counts as a priority inversion only when, during the wait, the
+holder is READY on its CPU and threads with a priority *below the waiter's*
+run there instead. The inverted time is what those threads ran. Blocking on
+a lower-priority holder that is itself running is not an inversion, nor is
+preemption by threads above the waiter: both are bounded by the holder's
+own work and are reported as plain blocking. Chains (client → gateway →
+worker) are followed up to four hops, and the end of the chain is what is
+measured, against the first waiter's priority.
+
+The holder comes from the trace, not from assumptions: the mutex owner word
+of `SYNC_MUTEX_LOCK` (left unknown when the empirical decoding does not
+match exactly one thread), and the thread that logged the matching receive.
+
+**Alternatives:** flagging every wait on a lower-priority holder. Rejected:
+with inheritance working (C-004 inherit), every wait would be flagged.
+**Revisit if:** priority-ceiling mutexes appear in a capture (decoded as
+`ceiling`, but not yet exercised).
+
+## D-010 · Start latency is split at the clock tick
+**Date:** 2026-12-10 · **Status:** accepted
+
+Timers expire on the clock tick, so the wait for the next tick depends on
+where a release falls within it, which changes from run to run (C-007:
+400 µs between two runs of one build). kevlens keeps `start_latency` as
+measured, because deadlines care about it, and adds `tick_wait` and
+`after_tick`, using the clock thread run before each wake-up as the tick.
+The split is only shown when at least 90 % of executions have one.
+`kevlens diff` compares start and response times after the tick, and
+deadline misses in full.
+
+**Revisit if:** a target uses a tickless or high-resolution timer mode
+where no clock thread runs before wake-ups (the split then disappears
+rather than being wrong).
+
+## D-011 · Regressions must beat three kinds of noise
+**Date:** 2026-12-10 · **Status:** accepted
+
+A metric regresses in `kevlens diff` only when the change exceeds all of:
+`--threshold` percent (10), `--floor` µs (50), twice the half-split spread
+within either run, and, with `--control`, the spread between two runs of
+the base build. Fixed limits alone either flagged the same build compared
+with itself (p99 moved 73 µs) or would hide real changes in quiet metrics;
+the data-driven terms adapt per metric. The recommended order is base,
+candidate, base again, so host drift lands between the two base runs.
+
+**Revisit if:** runs are too short for halves to be meaningful (under 40
+executions the half-split is skipped).
+
+## D-012 · Raw traces go to RAM during capture
+**Date:** 2026-12-10 · **Status:** accepted
+
+`kevlens-capture` writes the `.kev` to `/dev/shmem` when it exists. Writing
+to disk woke `devb-eide` at priority 21, above the loops under test, for up
+to 16 ms (C-005): the measurement changed what it measured. The export is
+written where `-o` says and its temporary file sits next to it.
+
+**Revisit if:** traces outgrow target RAM; a long capture would then need
+tracelogger's ring mode or a disk on another controller.
+
+## D-013 · Every miss gets a cause, the worst 20 get the details
+**Date:** 2026-12-10 · **Status:** accepted
+
+Naming who ran while a thread was READY needs the CPU timeline for the
+whole window. A starved loop had 2,494 misses sharing one 1.7 s backlog,
+and detailing all of them took 6 minutes (C-008). Causes come from the
+thread's own states and stay exact for every miss; "ran instead" and idle
+time are computed for the 20 worst, which is what the reports show. JSON
+breakdowns carry `detailed` so consumers can tell.
