@@ -14,6 +14,7 @@
  */
 #include <errno.h>
 #include <inttypes.h>
+#include <limits.h>
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -387,8 +388,20 @@ int main(int argc, char **argv)
      * has run, but the header must be the first output line. Events go to a
      * temporary file first and are copied after the header, which keeps
      * memory use flat however long the capture is. */
+    /* The temporary file goes next to the output, not to /tmp: on a target
+     * whose /tmp is on a small disk, exporting into /dev/shmem would still
+     * fill the disk. It is unlinked at once and vanishes when closed. */
     FILE *final_out = x.out;
-    if (!(x.out = tmpfile())) {
+    if (outpath) {
+        char tmppath[PATH_MAX];
+        snprintf(tmppath, sizeof(tmppath), "%s.events-%d", outpath, (int)getpid());
+        if ((x.out = fopen(tmppath, "w+")) != NULL) {
+            unlink(tmppath);
+        }
+    } else {
+        x.out = tmpfile();
+    }
+    if (!x.out) {
         fprintf(stderr, "kevlens-export: cannot create a temporary file: %s\n", strerror(errno));
         return 1;
     }
