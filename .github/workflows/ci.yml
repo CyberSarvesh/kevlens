@@ -45,6 +45,30 @@ jobs:
           set -e
           echo "kevlens exit code: $code"
           test "$code" -eq 1
+      - name: scenario verdicts on the golden captures
+        # Each scenario contract must pass the "good" run (exit 0) and fail
+        # the "bad" one (exit 1), through the real command line.
+        run: |
+          set +e
+          bad=0
+          expect() {  # expect EXIT TRACE CONTRACT
+            kevlens check -q "tests/golden/$2.jsonl.gz" -c "scenarios/$3/kevlens.yaml"
+            got=$?
+            echo "  $2: exit $got (expected $1)"
+            [ "$got" -eq "$1" ] || bad=1
+          }
+          expect 1 c004-prio-inversion-none 04-priority-inversion
+          expect 0 c004-prio-inversion-inherit 04-priority-inversion
+          expect 1 c005-overload 02-overload
+          expect 1 c005-preemption 03-preemption
+          expect 0 c006-msg-chain-inherit 05-message-chain
+          expect 1 c006-msg-chain-fixed 05-message-chain
+          kevlens diff tests/golden/c007-healthy-loop-base.jsonl.gz tests/golden/c007-healthy-loop-base-again.jsonl.gz
+          [ $? -eq 0 ] || bad=1
+          kevlens diff tests/golden/c007-healthy-loop-base.jsonl.gz tests/golden/c007-healthy-loop-w450.jsonl.gz \
+            --control tests/golden/c007-healthy-loop-base-again.jsonl.gz --json diff.json
+          [ $? -eq 1 ] || bad=1
+          exit $bad
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -54,3 +78,4 @@ jobs:
             junit.xml
             result.json
             trace.perfetto.json
+            diff.json
