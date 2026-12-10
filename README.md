@@ -125,9 +125,11 @@ problem, with a contract and a README of what kevlens reported on real runs:
 Example, scenario 4 without inheritance (golden C-004):
 
 ```
-#194 (19027 µs): ... blocked 18233 µs in MUTEX on mutex 0x13c56c2050 (protocol none)
-held by prio_inversion[2555927] low (prio 10). PRIORITY INVERSION:
-prio_inversion[2555927] med (prio 20) ran 11512 µs while a prio 30 thread waited.
+#194 (19027 µs): ... blocked 18233 µs in MUTEX; ran 254 µs. Main cause: priority
+inversion. It waited 18233 µs for mutex 0x13c56c2050 (protocol none) held by
+prio_inversion[2555927] low (prio 10); it ran 1748 µs, was ready but preempted
+16486 µs. PRIORITY INVERSION: prio_inversion[2555927] med (prio 20) ran 11512 µs,
+devb-eide[65544] eide_driver_thread (prio 21) ran 3794 µs while a prio 30 thread waited.
 ```
 
 ## Reports
