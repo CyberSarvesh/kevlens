@@ -399,17 +399,34 @@ int main(int argc, char **argv)
     }
     FILE *events = x.out;
     x.out = final_out;
-    put_header(&x, input);
-    rewind(events);
-    char buf[65536];
-    size_t got;
-    while ((got = fread(buf, 1, sizeof(buf), events)) > 0) {
-        if (fwrite(buf, 1, got, x.out) != got) break;
+    /* A full disk must not produce a silently truncated export: check every
+     * stage, and remove a partial output file. */
+    int failed = fflush(events) != 0 || ferror(events);
+    if (failed) {
+        fprintf(stderr, "kevlens-export: writing the temporary file failed: %s\n", strerror(errno));
+    } else {
+        put_header(&x, input);
+        rewind(events);
+        char buf[65536];
+        size_t got;
+        while ((got = fread(buf, 1, sizeof(buf), events)) > 0) {
+            if (fwrite(buf, 1, got, x.out) != got) {
+                failed = 1;
+                break;
+            }
+        }
+        failed |= ferror(events) != 0;
+        failed |= fflush(x.out) != 0 || ferror(x.out);
     }
     fclose(events);
-
-    if (x.out != stdout && fclose(x.out) != 0) {
-        fprintf(stderr, "kevlens-export: writing output failed: %s\n", strerror(errno));
+    if (x.out != stdout) {
+        failed |= fclose(x.out) != 0;
+    }
+    if (failed) {
+        fprintf(stderr, "kevlens-export: writing output failed: %s (disk full?)\n", strerror(errno));
+        if (outpath) {
+            unlink(outpath);
+        }
         return 1;
     }
     fprintf(stderr, "kevlens-export: %" PRIu64 " events, %" PRIu64 " dropped by the kernel, %" PRIu64 " timestamps rebuilt from CONTROL TIME\n",
