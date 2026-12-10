@@ -33,12 +33,13 @@ at the moment of the transition. States seen in C-001:
 `THCONDVAR`, `THJOIN`, `THNANOSLEEP`, `THSIGWAITINFO`, `THSIGSUSPEND`,
 `THSEND_NOTIFY`, `THMUON_MUTEX`, `THDEAD`, plus `THCREATE`/`THDESTROY`.
 
-- **`THSEND` was NOT YET OBSERVED.** In C-001 the receiving servers were always
-  already receive-blocked, so clients went straight from running to `THREPLY`.
-  Scenario 5 must produce send-blocked clients to confirm the event.
-- **Dedicated priority-change events: NOT YET OBSERVED.** Inheritance boosts are
-  expected to show up as the same `pid/tid` appearing with a higher `priority:`
-  than its own, but that has not been seen yet. Scenario 4 is the test for it.
+- **`THSEND`**: not seen in C-001, where servers were always already
+  receive-blocked and clients went straight from running to `THREPLY`. First
+  observed in C-006 (7 times, the gateway sending to a busy worker) and in the
+  C-008 stress runs; see C-006.
+- **Dedicated priority-change events: still NOT OBSERVED.** Inheritance shows
+  up instead as a `THREADY` event of the owner carrying the waiter's
+  priority, logged just before the waiter's `THMUTEX` (C-004).
 
 ### Message passing links processes
 - `COMM SND_MESSAGE rcvid:0x2 pid:143370`: client sends; `pid` is the server.
@@ -53,7 +54,7 @@ into a server, which is the basis of cross-process blocking chains.
 ### Synchronisation objects
 - `KER_CALL SYNC_MUTEX_LOCK` / `SYNC_MUTEX_UNLOCK` carry `sync_p` (the mutex
   address), `count` and `owner`. The owner value is an encoded word (for example
-  `-2146631665`); its encoding has to be decoded from `sys/neutrino.h` before use.
+  `-2146631665`), decoded in C-004.
 - `KER_CALL SYNC_SEM_WAIT` / `SYNC_SEM_POST` appear; as expected for a counting
   semaphore, there is **no owner** field.
 - `KER_CALL SYNC_CONDVAR_WAIT` / `SYNC_CONDVAR_SIGNAL` appear.
@@ -132,7 +133,8 @@ here (952 distinct values of `late_ns mod 1000` in 2,981 samples).
 | C-003 (golden) | 2,977 | 0 | 281 / 427 / 879 / 1,424 µs |
 
 The program **never** woke before its release. Wake-up latency on QEMU/KVM
-varies widely between runs (median 205 µs in one, 427 µs in the next).
+varies widely between runs (median 205 µs in one, 427 µs in the next); C-007
+explains why: the release phase within the 1 ms clock tick.
 
 On the first run with marks, analysing the same trace with the marks hidden
 (grid mode) understated start latency by 124 µs at the median and found 17
@@ -154,3 +156,157 @@ In C-003, 92 of 94 misses are dominated by the late wake-up.
 - Mean execution time 314.7 µs from the trace vs 315.2 µs measured by the
   program with `ClockCycles()`.
 
+
+## Capture C-004 · scenario 4, priority inversion (2026-12-10)
+- **Program:** `prio_inversion -m none|inherit -n 250`: `low` (prio 10)
+  holds a mutex for ~3 ms of each 10 ms frame, `high` (30) needs it 1 ms in,
+  `med` (20) computes for 5 ms from 1.5 ms. All pinned to CPU 0.
+- **Captured with** `kevlens-capture -k -s 4`; both exports pass
+  `tools/check-export.py`. Goldens `c004-prio-inversion-{none,inherit}`.
+
+### The mutex is in the kernel call, decoded
+On x86_64 the `SYNC_MUTEX_LOCK` entry has four 32-bit words (b64 events),
+the `sync_t` the thread passed in:
+
+| Word | Meaning | Source |
+|---|---|---|
+| w0, w1 | mutex address, low then high | matches the address printed by the program |
+| w2 | `__count`, with the `_NTO_SYNC_*` flags | `<sys/target_nto.h>`: `NONRECURSIVE` 0x80000000, `PRIOCEILING` 0x20000000, `PRIONONE` 0x10000000. Observed: 0x90000000 with `PTHREAD_PRIO_NONE`, 0x80000000 with `PTHREAD_PRIO_INHERIT` |
+| w3 | `__owner` | top bit `_NTO_SYNC_WAITING` (0x80000000), `_NTO_SYNC_OWNER_MASK` 0x7fffffff |
+
+The owner encoding below the mask is **not in the headers**; it is
+empirical. In both runs the low 16 bits were the owner's tid and the bits
+above them the low 15 bits of its pid: 0x70170002 for pid 0x217017 tid 2,
+0x50170002 for pid 0x235017. kevlens matches that against the threads in
+the trace and leaves the owner unknown if the match is not unique.
+`SYNC_MUTEX_UNLOCK` is kernel call 81.
+
+### Inheritance is visible in thread states
+With `PTHREAD_PRIO_INHERIT`, when `high` blocks, the owner `low` gets a
+`THREADY` event with priority 30, logged in `high`'s context just before
+`high`'s `THMUTEX`. `low` then runs at 30 until it unlocks, and its next
+state event shows 10 again. With `PTHREAD_PRIO_NONE` there is no boost:
+`low` stays at 10 and `med` (20) runs while `high` waits.
+
+| | `high_ctrl` response p50 / max | Inversions | What the trace shows |
+|---|---|---|---|
+| none | 8.25 / 19.03 ms | 227, worst 15.6 ms | `med` ran 11,512 µs while `high` waited 18,233 µs |
+| inherit | 2.83 / 5.87 ms | 0 | the owner ran 3,308 µs at inherited priority 30 |
+
+## Captures C-005 · scenarios 2 and 3, and tracing to disk (2026-12-10)
+- `overload`: a 500 Hz loop whose every 50th period adds a 2.5 ms batch.
+  101 misses, 89 by long execution. The period after a batch starts late
+  because the loop is still busy.
+- `preemption`: a 500 Hz loop at 30 with a prio 40 telemetry burst every
+  37 ms. 124 misses, 97 by waiting for a CPU, and the explanations name
+  `telemetry (prio 40)`. Both exports pass `tools/check-export.py`.
+
+### The disk driver is part of the measurement when tracing to disk
+In a first preemption run with the loop at prio 20 and the raw trace
+written to `/data`, the worst executions waited up to 27 ms while
+`devb-eide` `eide_driver_thread` (**prio 21**) ran 16.4 ms of it: the disk
+driver writing the trace preempted the loop. `devb-eide` ran 187.6 ms over
+the run; with the trace in `/dev/shmem` it ran 50.6 ms. `io-sock` also has
+threads at prio 21. Two consequences: `kevlens-capture` now writes the raw
+trace to `/dev/shmem`, and scenario loops run at 30, above system I/O.
+
+## Capture C-006 · scenario 5, message-passing chain (2026-12-10)
+- **Program:** `msg_chain -m inherit|fixed -n 250`: client (30) sends to a
+  gateway, which sends to a worker (10) on a second channel; a prio 20 hog
+  runs just after each request. Both exports pass `tools/check-export.py`.
+
+### Server priority follows the client, unless the channel is fixed
+With default channels the gateway and then the worker appear in `THRUNNING`
+with **priority 30** as each receives: QNX runs a server at its client's
+priority. With `_NTO_CHF_FIXED_PRIORITY` on the worker's channel, the
+worker becomes `THREADY` at its own **priority 10** when the gateway sends,
+the hog (20) runs first, and the client's request takes up to 46.5 ms.
+
+### Receive ids are reused; send-blocked clients appear
+- The client's `rcvid` was 1 for every request, and the worker's always
+  131074. The receiving thread must be matched by time (the first `rm` of
+  that rcvid at or after the send), not by rcvid alone.
+- The server logs its `rm` when it actually receives. If it was not yet
+  running, that is after the client entered `THREPLY`.
+- `THSEND` appeared 7 times in the fixed run: the gateway sending while the
+  worker had not yet called `MsgReceive()`. The server's `rm` then comes
+  just after the client's `THSEND` → `THREPLY` transition.
+
+### Blocking chains are visible end to end
+While the client is in `THREPLY` on the gateway, the gateway is in
+`THREPLY` on the worker, and the worker is `THREADY` while the hog and
+`devb-eide` (21) run. The worst request: 45,688 µs blocked, of which the
+chain's threads ran 806 µs, and the hog (19,269 µs) and `eide_driver_thread`
+(22,531 µs) ran in their place.
+
+The gateway shows priority 30 in every state event: it only ever runs on
+behalf of the client, so its configured priority 15 never appears.
+
+## Capture C-007 · timer resolution and run-to-run drift (2026-12-10)
+
+### Timed wake-ups happen on a 1 ms clock tick
+`pidin syspage=qtime` reports `nsec_inc 000f4240` (1,000,000 ns). Folding
+event times modulo 1 ms shows it: in three healthy-loop runs the releases
+(from `kevlens_release()`) sat at 300, 900 and 550 µs into the millisecond,
+different in each run, but the wake-ups and the `clock_cpu_0` runs clustered
+at 850–950 µs every time. A thread asking to wake between two ticks wakes
+at the next one.
+
+| Run (same binary) | Release phase | Start latency p50 | to clock tick | after tick |
+|---|---|---|---|---|
+| base | ~300 µs | 584.4 µs | 509.7 µs | 74.0 µs |
+| base again | ~900 µs | 984.9 µs | 911.8 µs | 72.7 µs |
+
+The 400 µs difference is all waiting for the tick: after the tick the two
+runs differ by 1.3 µs. kevlens therefore splits start latency at the clock
+thread run before each wake-up (`host/kevlens/ticks.py`), and `kevlens
+diff` compares start and response times after the tick only.
+
+### Execution of a fixed program drifts between runs on a shared host
+`healthy_loop -w 300` calibrates its work at start-up: 4,095 units in one
+run, 3,800 in the next, so "the same build" did different work (hence
+`-u`). With fixed units, a later session on the same host measured a
+median of 1,302–1,700 µs for work that took 350 µs earlier, while an
+unrelated process on the Windows host used the CPU. The drift showed up
+in every metric and in the miss count, which is why `kevlens diff` accepts
+a control run of the base build. One capture in that session had dropped
+kernel events (tracelogger starved) and was refused.
+
+Goldens: `c007-healthy-loop-{base,base-again,w450}`; exec means 353.5,
+355.4 and 599.8 µs from the trace against 353.9, 355.8 and 600.2 µs from
+the program's own `ClockCycles()` measurement.
+
+## Captures C-008 · scenario 6, stress, and analysis at scale (2026-12-10)
+- **Program:** `stress` (loop at 40, or `-P 8`), with per-CPU hogs at 9,
+  file I/O at 12 and message ping-pong at 15.
+- **Size:** 828,293 and 833,602 events, 70 MB of JSONL each; not committed.
+
+### Load generators can take the target down
+A first version ran the hogs at prio 10, SCHED_FIFO, with no stop time.
+With the loop at 8 it never ran and never stopped the load, and sshd (also
+10) was starved: the target stopped answering and was restarted. Load now
+stays below 10 and stops at a fixed time.
+
+### Every kernel call is an event
+An unthrottled ping-pong plus a `clock_gettime()` in each loop produced a
+**262 MB** raw trace in 5 s. Throttled to bursts with 1 ms pauses: 36 MB.
+The JSONL export is about twice the raw size and overflowed the 64 MB
+`/data` disk (`/tmp` is a link into it), which the exporter now detects and
+avoids by keeping its temporary file next to its output.
+
+### Results
+| Loop priority | p99 / max response | Misses (10 ms) | Main cause |
+|---|---|---|---|
+| 40 | 2.23 / 7.62 ms | 0 | (passes p99 3 ms) |
+| 8 | 1757.9 / 1763.4 ms | 2,413 | waiting for a CPU, `hog_cpu1`/`hog_cpu0` (prio 9) |
+
+At prio 40, the slowest executions (up to 6.3 ms for 300 µs of work) show
+the loop `THRUNNING` alone on its CPU throughout, with no other thread,
+interrupt thread or state change in between: time the host took from the
+virtual CPU, which the guest cannot see.
+
+### Analysis cost
+The starved run took 6 minutes to analyse: 2,494 misses whose windows all
+covered the same 1.7 s of context switches. After indexing thread segments
+and detailing only the 20 worst misses, the two runs analyse in 19 and 28 s,
+about 10 s of it reading 830k JSON events, and use ~780 MB of memory.
