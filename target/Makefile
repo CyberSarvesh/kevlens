@@ -1,4 +1,5 @@
-# Build the QNX 8.0 side of kevlens: the exporter and the scenario programs.
+# Build the QNX 8.0 side of kevlens: the exporter, the capture runner and the
+# scenario programs.
 #
 #   source ~/qnx800/qnxsdp-env.sh
 #   make -C target                 # x86_64 (QEMU)
@@ -27,7 +28,10 @@ OUT     := build/$(ARCH)
 SCENARIOS := 01-healthy-loop/healthy_loop
 SCENARIO_BINS := $(addprefix $(OUT)/,$(notdir $(SCENARIOS)))
 
-all: $(OUT)/kevlens-export $(SCENARIO_BINS)
+all: $(OUT)/kevlens-export $(OUT)/kevlens-capture $(SCENARIO_BINS)
+
+$(OUT)/kevlens-capture: capture/kevlens-capture | $(OUT)
+	cp $< $@ && chmod +x $@
 
 $(OUT):
 	mkdir -p $@

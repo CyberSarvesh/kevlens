@@ -1,0 +1,78 @@
+#!/bin/sh
+# kevlens-capture: record a QNX kernel trace while a program runs, then export
+# it for the kevlens analyser. Runs on the QNX 8.0 target (ksh/POSIX sh).
+#
+#   kevlens-capture [-s seconds] [-o out.jsonl] [-w workdir] [-k] [-q] command [args...]
+#
+#   -s seconds   length of the trace (default 5). tracelogger records for this
+#                long; the command should finish within it.
+#   -o file      exported trace (default: <workdir>/<command>-<time>.jsonl)
+#   -w dir       where the .kev is written (default: directory of -o, or .)
+#   -k           keep the raw .kev next to the export
+#   -q           quiet: print only the output path
+#
+# Exit status: the command's own exit status if capture and export worked;
+# 70 if tracing or exporting failed; 64 for usage errors.
+#
+# Requires an instrumented kernel (procnto-smp-instr) and, in PATH or next to
+# this script, kevlens-export.
+
+usage() { sed -n '2,20s/^# \{0,1\}//p' "$0" >&2; exit 64; }
+say() { [ -n "$quiet" ] || echo "kevlens-capture: $*" >&2; }
+die() { echo "kevlens-capture: error: $*" >&2; exit 70; }
+
+secs=5 out= work= keep= quiet=
+while getopts s:o:w:kqh opt; do
+    case $opt in
+        s) secs=$OPTARG ;;
+        o) out=$OPTARG ;;
+        w) work=$OPTARG ;;
+        k) keep=1 ;;
+        q) quiet=1 ;;
+        *) usage ;;
+    esac
+done
+shift $((OPTIND - 1))
+[ $# -ge 1 ] || usage
+case $secs in ''|*[!0-9]*) echo "kevlens-capture: -s needs whole seconds" >&2; exit 64 ;; esac
+[ "$secs" -ge 1 ] || { echo "kevlens-capture: -s must be at least 1" >&2; exit 64; }
+
+here=$(cd "$(dirname "$0")" && pwd)
+exporter=$(command -v kevlens-export 2>/dev/null || true)
+[ -n "$exporter" ] || exporter=$here/kevlens-export
+[ -x "$exporter" ] || die "kevlens-export not found in PATH or $here"
+command -v tracelogger >/dev/null 2>&1 || die "tracelogger not found (is this a QNX target?)"
+
+stamp=$(date +%Y%m%d-%H%M%S)
+name=$(basename "$1")
+[ -n "$out" ] || out=${work:-.}/$name-$stamp.jsonl
+[ -n "$work" ] || work=$(dirname "$out")
+mkdir -p "$work" "$(dirname "$out")" || die "cannot create $work"
+kev=$work/$name-$stamp.kev
+
+# Wide mode (-w) records priorities and full kernel-call arguments, which the
+# analyser needs for scheduling explanations.
+say "tracing for ${secs}s into $kev"
+tracelogger -w -s "$secs" -f "$kev" >"$kev.log" 2>&1 &
+tl=$!
+sleep 1   # let tracelogger set up its buffers and start the kernel trace
+kill -0 $tl 2>/dev/null || { cat "$kev.log" >&2; die "tracelogger exited early (instrumented kernel?)"; }
+
+say "running: $*"
+start=$(date +%s)
+"$@"
+status=$?
+took=$(( $(date +%s) - start ))
+say "command exited with status $status after ~${took}s"
+[ $((took + 1)) -le "$secs" ] || say "warning: the command ran past the end of the trace; use a larger -s"
+
+wait $tl || { cat "$kev.log" >&2; die "tracelogger failed"; }
+[ -s "$kev" ] || die "no trace written to $kev"
+
+"$exporter" -o "$out" "$kev" 2>"$out.log" || { cat "$out.log" >&2; die "kevlens-export failed"; }
+[ -n "$quiet" ] || cat "$out.log" >&2
+rm -f "$out.log" "$kev.log"
+[ -n "$keep" ] || rm -f "$kev"
+say "wrote $out"
+[ -z "$quiet" ] || echo "$out"
+exit $status
