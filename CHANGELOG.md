@@ -35,6 +35,8 @@ All notable changes to kevlens. The format follows
   a control run, and attribution of what got slower; JSON `kevlens.diff/1`.
 - Golden captures C-004 to C-007 with tests and a CI step that checks each
   scenario's verdict.
+- `kevlens ui`: a local web app over real captures with timing diagrams of
+  any execution, blocking chains, a zoomable CPU timeline and run comparison.
 
 ### Changed
 - `kevlens-capture` writes the raw trace to `/dev/shmem` (the disk driver at

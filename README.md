@@ -32,6 +32,23 @@ FAILED  1 of 1 section(s) failed: ctrl_loop          (exit code 1)
 That output is real (lightly trimmed): golden capture C-003 in
 [`tests/golden`](tests/golden), a 500 Hz loop on QNX 8.0 under QEMU/KVM.
 
+## See it
+
+```sh
+pip install .
+kevlens ui            # opens the scenario captures in your browser
+```
+
+`kevlens ui` runs a small local web app (standard library only) over real
+traces. Pick any execution and it is drawn as a datasheet timing diagram:
+every thread involved as a signal (running, ready, blocked, asleep), the
+release, clock tick, start, end and deadline marked and dimensioned, the
+threads that ran instead shaded, and priority-inheritance boosts labelled.
+Beside it: where the time went, what it waited for (through message-passing
+chains), and the kernel's account in words. There is also a zoomable CPU
+timeline and a "Compare runs" view of `kevlens diff`. Open your own capture
+with `kevlens ui run.jsonl.gz -c kevlens.yaml`.
+
 ## How it works
 
 ```
@@ -103,6 +120,7 @@ or capture on the target yourself (`kevlens-capture -s 10 ./my_app`) and run
 | `kevlens check TRACE [-c kevlens.yaml]` | Check a trace. `--html`, `--junit`, `--json`, `--perfetto` write reports. Exit 0 pass, 1 fail, 2 bad contract, 3 unusable trace. |
 | `kevlens run -t USER@HOST -- CMD` | Upload, capture on the target, fetch, check. |
 | `kevlens diff BASE NEW [--control BASE2]` | Compare two runs; exit 1 on a timing regression beyond the measured noise. |
+| `kevlens ui [TRACE...]` | Explore traces in the browser: every execution, timing diagrams of misses, blocking chains, CPU timeline, run comparison. With no trace, the golden scenario captures. |
 | `kevlens info TRACE` | What is in a trace: system, processes, sections. |
 | `kevlens perfetto TRACE` | Open the trace in [ui.perfetto.dev](https://ui.perfetto.dev): CPU tracks, per-thread states, sections with misses highlighted. |
 | `kevlens init` | Write a starter contract. |

@@ -96,6 +96,7 @@ Python ≥ 3.10, PyYAML only (D-002). Each stage is a module with tests:
 | `diff.py` | `kevlens diff`: compare two runs against fixed, half-split and control-run noise (D-011) |
 | `report_text.py`, `report_machine.py`, `report_html.py`, `perfetto.py` | Terminal, JSON/JUnit, HTML, Perfetto |
 | `remote.py`, `cli.py` | `kevlens run` over SSH; command line and exit codes |
+| `ui/server.py`, `ui/static/` | `kevlens ui`: `http.server` JSON API over `RunResult` and a single-page app (plain JS, SVG timing diagrams, canvas charts; no build step) (D-014) |
 
 Analysing a 7 s, 91,000-event capture takes under 2 s on the development PC;
 the 830,000-event stress captures take 19–28 s, about 10 s of it reading

@@ -159,3 +159,19 @@ and detailing all of them took 6 minutes (C-008). Causes come from the
 thread's own states and stay exact for every miss; "ran instead" and idle
 time are computed for the 20 worst, which is what the reports show. JSON
 breakdowns carry `detailed` so consumers can tell.
+
+## D-014 · The UI is a local server over the same analysis
+**Date:** 2026-12-10 · **Status:** accepted
+
+`kevlens ui` serves JSON computed by the same `analyze()` as `kevlens check`
+from `http.server`, and the page only draws it. A static HTML file could not
+take an arbitrary execution apart on demand (the timing diagram of one
+execution needs the CPU timeline and wait chains at that moment), and a
+second implementation in JavaScript could drift from the CLI's verdicts.
+Tests compare the API with the golden numbers. The page uses no framework
+and no build step, so `pip install .` is still all it takes; fonts come from
+Google Fonts with system fallbacks. The server binds to 127.0.0.1 only.
+
+**Alternatives:** a JS framework with a bundler (adds a toolchain to a
+Python package); Perfetto alone (shows the trace, not why a deadline was
+missed).
