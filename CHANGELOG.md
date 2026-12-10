@@ -21,3 +21,27 @@ All notable changes to kevlens. The format follows
   - terminal, JSON (`kevlens.result/1`), JUnit, self-contained HTML and Perfetto outputs;
   - stable exit codes for CI.
 - Golden tests on real QNX 8.0 captures C-002 and C-003; GitHub Actions CI.
+- Scenarios 2–7: overload, preemption, priority inversion (`-m none|inherit`),
+  message-passing chain (`-m inherit|fixed`), stress (`-P`), regression
+  workflow (`regress.sh`); scenario 1 gained `-u` for a fixed amount of work.
+- Blocking analysis: mutex waits decoded from `SYNC_MUTEX_LOCK` (address,
+  protocol, owner), message waits from send/receive events including
+  send-blocked clients, chains up to four hops, inheritance boosts.
+- Priority inversion: cause `priority_inversion` in miss explanations and a
+  `priority_inversion: {max_us}` contract rule; reported in every format.
+- Start latency split at the clock tick (`tick_wait`, `after_tick`), usable
+  in contract limits.
+- `kevlens diff`: regression check between two runs, with half-split noise,
+  a control run, and attribution of what got slower; JSON `kevlens.diff/1`.
+- Golden captures C-004 to C-007 with tests and a CI step that checks each
+  scenario's verdict.
+
+### Changed
+- `kevlens-capture` writes the raw trace to `/dev/shmem` (the disk driver at
+  priority 21 disturbed the measurement); `-k` moves it next to the export.
+- Only the 20 worst misses get the "ran instead" detail; causes are still
+  computed for every miss. Analysis of 830,000 events: minutes → under 30 s.
+
+### Fixed
+- `kevlens-export` checks every write, removes a partial output on failure,
+  and keeps its temporary file next to the output instead of in `/tmp`.
