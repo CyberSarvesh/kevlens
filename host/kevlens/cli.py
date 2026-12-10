@@ -54,6 +54,22 @@ def build_parser() -> argparse.ArgumentParser:
                      help="disable coloured output")
     chk.set_defaults(func=cmd_check)
 
+    df = sub.add_parser("diff", help="compare two runs and fail on a timing regression")
+    df.add_argument("base", help="trace of the known-good run")
+    df.add_argument("new", help="trace of the run to check")
+    df.add_argument("-c", "--contracts", metavar="YAML",
+                    help="contract file used for both runs (default: ./kevlens.yaml if it exists)")
+    df.add_argument("--threshold", type=float, default=10.0, metavar="PCT",
+                    help="a metric regresses when it is more than PCT %% worse (default 10)")
+    df.add_argument("--floor", type=float, default=50.0, metavar="US",
+                    help="... and more than US microseconds worse (default 50)")
+    df.add_argument("--json", metavar="FILE", help="also write the comparison as JSON (schema kevlens.diff/1)")
+    df.add_argument("--allow-drops", action="store_true",
+                    help="do not fail when the kernel dropped trace events")
+    df.add_argument("--no-color", action="store_true", default=argparse.SUPPRESS,
+                    help="disable coloured output")
+    df.set_defaults(func=cmd_diff)
+
     pf = sub.add_parser("perfetto", help="convert a trace for ui.perfetto.dev / chrome://tracing")
     pf.add_argument("trace", help="kevlens-export output (.jsonl or .jsonl.gz)")
     pf.add_argument("-o", "--output", metavar="FILE", help="output file (default: TRACE stem + .perfetto.json)")
@@ -150,6 +166,31 @@ def cmd_check(args) -> int:
     if not rr.trace_ok:
         return EXIT_TRACE
     return EXIT_PASS if rr.passed else EXIT_FAIL
+
+
+def cmd_diff(args) -> int:
+    import json
+
+    from .analysis import analyze
+    from .diff import compare, render, to_dict
+    from .report_text import use_color
+    from .trace import load
+
+    if args.threshold < 0 or args.floor < 0:
+        raise KevlensError("--threshold and --floor must not be negative")
+    contracts = _contracts_for(args)
+    runs = [analyze(load(t), contracts, allow_drops=args.allow_drops) for t in (args.base, args.new)]
+    for rr in runs:
+        if not rr.trace_ok:
+            from .report_text import render as render_check
+            render_check(rr, sys.stdout, color=use_color(sys.stdout, args.no_color))
+            return EXIT_TRACE
+    res = compare(runs[0], runs[1], args.threshold, args.floor)
+    render(res, sys.stdout, color=use_color(sys.stdout, args.no_color))
+    if args.json:
+        with open(args.json, "w", encoding="utf-8") as f:
+            json.dump(to_dict(res), f, indent=2, ensure_ascii=False)
+    return EXIT_FAIL if res.regressed else EXIT_PASS
 
 
 def cmd_perfetto(args) -> int:
