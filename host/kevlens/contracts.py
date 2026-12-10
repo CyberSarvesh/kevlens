@@ -16,8 +16,11 @@ Limit keys have the form ``<stat>_<metric>_us`` where ``stat`` is one of
 ``max``, ``p50``, ``p90``, ``p99``, ``p999`` and ``metric`` is one of:
 
 * ``exec``          begin to end of one execution;
-* ``start_latency`` release to begin (release jitter); needs ``period_us``;
-* ``response``      release to end; needs ``period_us``;
+* ``start_latency`` release to begin (release jitter);
+* ``response``      release to end.
+
+Release times come from ``kevlens_release()`` marks when the program logs
+them, otherwise from the ``period_us`` grid.
 * ``period``        begin to the next begin.
 """
 from __future__ import annotations
@@ -134,10 +137,6 @@ def parse(data, path: str = "<contracts>") -> Contracts:
                     f"{where}: unknown key {key!r}",
                     "valid keys: " + ", ".join(sorted(PLAIN_KEYS)) +
                     ", or limits like max_exec_us, p99_response_us, max_start_latency_us")
-        for lim in sc.limits:
-            if lim.metric in ("start_latency", "response") and sc.period_us is None:
-                raise ContractError(f"{where}: {lim.key} needs period_us",
-                                    "release times are derived from the period")
         out.append(sc)
     return Contracts(path, out)
 

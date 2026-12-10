@@ -6,7 +6,7 @@ from dataclasses import dataclass, field
 
 from . import __version__
 from .contracts import Contracts, SectionContract
-from .sections import Instance, Section, Stat, apply_no_period, apply_period, collect, stat
+from .sections import Instance, Section, Stat, apply_releases, collect, stat
 from .trace import Trace
 
 METRIC_LABELS = {
@@ -107,8 +107,11 @@ def _section_checks(tr: Trace, sr: SectionResult) -> None:
         measured = s.get(lim.stat) if s else None
         ok = measured is not None and measured <= lim.value_us
         label = f"{lim.stat} {METRIC_LABELS[lim.metric]}"
-        sr.checks.append(Check(lim.key, label, lim.value_us, measured, "µs", ok,
-                               "" if measured is not None else "no measurements"))
+        why = ""
+        if measured is None:
+            why = ("no release times: add period_us or call kevlens_release()"
+                   if lim.metric in ("start_latency", "response") else "no measurements")
+        sr.checks.append(Check(lim.key, label, lim.value_us, measured, "µs", ok, why))
     if c.period_us and sec.observed_period_us:
         drift = abs(sec.observed_period_us - c.period_us) / c.period_us
         if drift > 0.01:
@@ -125,10 +128,7 @@ def analyze(tr: Trace, contracts: Contracts | None, allow_drops: bool = False) -
     for sid in sorted(secs):
         sec = secs[sid]
         c = contracts.for_section(sid, sec.name) if contracts else None
-        if c and c.period_us:
-            apply_period(tr, sec, c.period_us, c.deadline_us)
-        else:
-            apply_no_period(sec, c.deadline_us if c else None)
+        apply_releases(tr, sec, c.period_us if c else None, c.deadline_us if c else None)
         sr = SectionResult(sec, c)
         for metric in ("exec", "start_latency", "response"):
             s = stat(sec.values(metric))
@@ -159,6 +159,19 @@ def analyze(tr: Trace, contracts: Contracts | None, allow_drops: bool = False) -
                     "after tracing starts"))
                 results.append(sr)
     for s in results:
+        for ps in s.section.phase_shifts:
+            rr.warnings.append(
+                f"{s.name}: from execution #{ps.seq} (at {ps.t_s:.4f} s) releases follow a grid moved by "
+                f"{ps.shift_us:+.0f} µs against the CPU cycle counter, and stay there. Latencies after it are "
+                "measured against the moved grid. A step in the timer clock relative to ClockCycles() "
+                "(seen under virtualisation) or a loop that re-bases its own release time can cause this.")
+        if s.section.release_source == "grid" and s.section.instances:
+            rr.warnings.append(
+                f"{s.name}: release times are inferred from a {s.section.period_us:g} µs grid. "
+                "Call kevlens_release() after each wake-up for exact release times.")
+        if s.section.unmarked:
+            rr.warnings.append(f"{s.name}: {s.section.unmarked} execution(s) had no release mark; "
+                               "their response time is their execution time")
         if s.section.early_starts and s.section.max_early_us > 50:
             rr.warnings.append(
                 f"{s.name}: {s.section.early_starts} execution(s) began before their release "

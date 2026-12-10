@@ -25,11 +25,14 @@ def to_dict(rr: RunResult, worst: int = 10) -> dict:
             "executions": len(sec.instances),
             "threads": [tr.thread_label(t) for t in sorted(sec.threads)],
             "period_us": sec.period_us,
+            "release_source": sec.release_source,
             "stats_us": {m: s.as_dict() for m, s in sr.stats.items()},
             "checks": [{"key": c.key, "label": c.label, "limit": c.limit, "measured": _r(c.measured),
                         "unit": c.unit, "passed": c.passed, "detail": c.detail} for c in sr.checks],
             "misses": len(sr.misses),
             "early_starts": sec.early_starts,
+            "phase_shifts": [{"seq": p.seq, "t_s": round(p.t_s, 6), "shift_us": round(p.shift_us, 3)}
+                             for p in sec.phase_shifts],
             "worst": [{"seq": i.seq, "t_s": round(tr.rel_us(i.begin) / 1e6, 6),
                        "exec_us": _r(i.exec_us), "start_latency_us": _r(i.start_latency_us),
                        "response_us": _r(i.response_us), "missed": i.missed}

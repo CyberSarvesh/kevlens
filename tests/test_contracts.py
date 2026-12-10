@@ -38,7 +38,6 @@ def test_section_matches_by_name_or_id():
     ("version: 1\nsections: {a: {max_exec_us: fast}}", "must be a number"),
     ("version: 1\nsections: {a: {max_exec_us: -1}}", "negative"),
     ("version: 1\nsections: {a: {allowed_misses: 1.5}}", "whole number"),
-    ("version: 1\nsections: {a: {max_start_latency_us: 5}}", "needs period_us"),
     ("version: 1\nsections: {a: {period_us: 0}}", "greater than 0"),
     ("version: 1\nextra: 1\nsections: {a: {max_exec_us: 1}}", "unknown top-level"),
 ])

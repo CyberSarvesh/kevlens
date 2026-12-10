@@ -41,12 +41,23 @@ class TraceBuilder:
         self.add(begin_us, "kl_b", id=sid, seq=seq)
         return self.add(begin_us + exec_us, "kl_e", id=sid, seq=seq)
 
+    def release(self, sid: int, seq: int, release_us: float, at_us: float) -> "TraceBuilder":
+        """kevlens_release() called at at_us for a release at release_us."""
+        return self.add(at_us, "kl_r", id=sid, seq22=seq & ((1 << 22) - 1),
+                        late_ns=round((at_us - release_us) * 1000))
+
     def periodic(self, sid: int, n: int, period_us: float, exec_us: float,
                  start_us: float = 1000, late: dict[int, float] | None = None,
-                 long: dict[int, float] | None = None) -> "TraceBuilder":
+                 long: dict[int, float] | None = None, marks: bool = False,
+                 wake_us: float = 0) -> "TraceBuilder":
+        """n executions released every period_us; each starts wake_us + late[k]
+        after its release. With marks, kevlens_release() is logged at the start."""
         late, long = late or {}, long or {}
         for k in range(n):
-            b = start_us + k * period_us + late.get(k, 0)
+            rel = start_us + k * period_us
+            b = rel + wake_us + late.get(k, 0)
+            if marks:
+                self.release(sid, k, rel, b)
             self.run(sid, k, b, long.get(k, exec_us))
         return self
 
