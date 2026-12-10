@@ -66,8 +66,9 @@ and reports how many timestamps it had to rebuild.
 | `kl_b` | kevlens.h `kevlens_begin()` | `id`, `seq` |
 | `kl_e` | kevlens.h `kevlens_end()` | `id`, `seq` |
 | `kl_m` | kevlens.h `kevlens_mark()` | `id`, `v` |
+| `kl_r` | kevlens.h `kevlens_release()` | `id`, `seq22` (sequence number modulo 2^22), `late_ns`: how late the thread was at the mark, on CLOCK_MONOTONIC, signed. The release time is `t - late_ns * cycles_per_sec / 1e9`. |
 
-kevlens user events use event numbers `user_event_base` .. `user_event_base+3`
+kevlens user events use event numbers `user_event_base` .. `user_event_base+4`
 (default `0x3c0` = 960) within the user class.
 
 Not exported in version 1: `_NTO_TRACE_INT` (interrupt entry/exit) and the

@@ -260,6 +260,10 @@ static int cb_user(struct traceparser_state *s, void *u, unsigned h,
         static const char *const kinds[] = { "kl_b", "kl_e", "kl_m" };
         begin_event(x, h, t, kinds[ev - b - 1u]);
         fprintf(x->out, ev == b + 3u ? ",\"id\":%u,\"v\":%u" : ",\"id\":%u,\"seq\":%u", d[0], d[1]);
+    } else if (ev == b + 4u && n >= 2) { /* KEVLENS_EV_RELEASE: id<<22|seq, lateness ns */
+        begin_event(x, h, t, "kl_r");
+        fprintf(x->out, ",\"id\":%u,\"seq22\":%u,\"late_ns\":%d",
+                d[0] >> KEVLENS_RELEASE_SEQ_BITS, d[0] & KEVLENS_RELEASE_SEQ_MASK, (int)(int32_t)d[1]);
     } else { /* someone else's user event: keep it, raw */
         begin_event(x, h, t, "u");
         fprintf(x->out, ",\"e\":%u", ev);
