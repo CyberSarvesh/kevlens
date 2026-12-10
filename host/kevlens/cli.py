@@ -29,8 +29,37 @@ def build_parser() -> argparse.ArgumentParser:
     )
     p.add_argument("--version", action="version", version=f"kevlens {__version__}")
     p.add_argument("--no-color", action="store_true", help="disable coloured output")
-    p.add_subparsers(dest="command", metavar="COMMAND")
+    sub = p.add_subparsers(dest="command", metavar="COMMAND")
+
+    info = sub.add_parser("info", help="summarise a trace: system, processes, threads, sections")
+    info.add_argument("trace", help="kevlens-export output (.jsonl or .jsonl.gz)")
+    info.set_defaults(func=cmd_info)
     return p
+
+
+def cmd_info(args) -> int:
+    from .trace import load
+
+    tr = load(args.trace)
+    h = tr.header
+    print(f"{tr.path}")
+    print(f"  system     QNX {h.release} (kernel {h.kernel}) on {h.nodename}, {h.machine}, {h.cpus} CPU(s)")
+    print(f"  captured   {h.date}   by {h.exporter}")
+    print(f"  clock      {h.cycles_per_sec:,} cycles/s ({1e9 / h.cycles_per_sec:.2f} ns resolution)")
+    print(f"  span       {tr.duration_s:.3f} s, {len(tr.events):,} events, "
+          f"{'no events dropped' if not tr.dropped else f'{tr.dropped:,} EVENTS DROPPED by the kernel'}")
+    segs = tr.segments()
+    print(f"  processes  {len(tr.proc_names)} named, threads {len(segs)}")
+    counts: dict[int, int] = {}
+    for e in tr.kinds("kl_b"):
+        counts[e["id"]] = counts.get(e["id"], 0) + 1
+    if counts:
+        print("  sections")
+        for sid, n in sorted(counts.items()):
+            print(f"    #{sid:<4} {tr.section_name(sid):<24} {n:,} executions")
+    else:
+        print("  sections   none (the program was not instrumented with kevlens.h)")
+    return EXIT_PASS
 
 
 def main(argv: list[str] | None = None) -> int:
