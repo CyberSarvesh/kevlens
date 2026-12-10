@@ -1,16 +1,160 @@
 # kevlens: timing tests for QNX 8.0
 
-> Unit tests check that your code is correct. kevlens checks that it's on time,
-> on every commit, on QNX.
+[![ci](https://github.com/CyberSarvesh/kevlens/actions/workflows/ci.yml/badge.svg)](https://github.com/CyberSarvesh/kevlens/actions/workflows/ci.yml)
 
-**Status:** early development (QNX Global Hackathon, December 2026). Nothing
-below is a claim of working functionality yet. Features are listed in this
-README only once they have run on a real QNX 8.0 target.
+**Unit tests check that your code is correct. kevlens checks that it is on time.**
 
-- Architecture: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)
-- Decisions: [docs/DECISIONS.md](docs/DECISIONS.md)
-- Development setup: [docs/SETUP_QNX.md](docs/SETUP_QNX.md)
+kevlens turns QNX kernel traces into automated, explainable pass/fail timing
+checks. You mark timing-critical sections in your code, write the deadlines
+down in a small YAML file, and kevlens tells you, in CI, whether every
+execution met them. When one didn't, it tells you **why**, using the
+kernel's own record of what every thread was doing.
+
+```
+$ kevlens check run.jsonl.gz -c kevlens.yaml
+FAIL  ctrl_loop  500 Hz control loop
+      2,977 executions on healthy_loop[1859607] tid 1, period 2000 µs
+                              p50        p99        max
+      execution time     310.1 µs   445.9 µs   787.6 µs
+      start latency      426.6 µs   879.4 µs  1423.8 µs
+      response time      750.8 µs  1213.8 µs  1740.4 µs
+    ✗ deadline 1000 µs: 1740.4 µs (limit 1000.0 µs)  94 miss(es), 0 allowed
+    ✓ p99 execution time: 445.9 µs (limit 800.0 µs)
+      why:
+        94 miss(es): 92 by late timer wake-up, 1 by waiting for a CPU, 1 by long execution.
+        #754 (1740 µs): still asleep 1187 µs after its release; ready but not running
+        158 µs while procnto-smp-instr[1] clock_cpu_1 (prio 254) ran 158 µs; a CPU was
+        idle for 158 µs of that; ran 395 µs. Main cause: late timer wake-up.
+
+FAILED  1 of 1 section(s) failed: ctrl_loop          (exit code 1)
+```
+
+That output is real (lightly trimmed): golden capture C-003 in
+[`tests/golden`](tests/golden), a 500 Hz loop on QNX 8.0 under QEMU/KVM.
+
+## How it works
+
+```
+ your program ──kevlens.h──▶ user trace events ┐
+                                                ├─▶ tracelogger ─▶ run.kev
+ QNX kernel (procnto-smp-instr) ─ scheduling, ──┘        │
+   messages, mutexes, kernel calls                       ▼ on the target
+                                                  kevlens-export (libtraceparser)
+                                                         │ run.jsonl
+                                                         ▼ on your PC / CI
+              kevlens.yaml ──▶ kevlens check ──▶ terminal · JSON · JUnit · HTML · Perfetto
+```
+
+| Part | Where | What it does |
+|---|---|---|
+| [`kevlens.h`](target/include/kevlens.h) | your QNX program | Header-only. `kevlens_begin/end` mark an execution, `kevlens_release` records when it was meant to start, `kevlens_name` names a section. Compiles to nothing with `KEVLENS_DISABLE` or off QNX. |
+| [`kevlens-capture`](target/capture/kevlens-capture) | QNX target | Runs `tracelogger` while your program runs, then exports the trace. |
+| [`kevlens-export`](target/export/kevlens-export.c) | QNX target | Converts `.kev` to JSON Lines with QNX's own `libtraceparser`. Verified event-for-event against `traceprinter`. |
+| [`kevlens`](host/kevlens) (Python) | PC or CI | Checks contracts, explains misses, writes reports. Needs only Python 3.10+ and PyYAML. |
+
+## Quick start
+
+**1. Instrument** the code you care about:
+
+```c
+#include <kevlens.h>
+#define CTRL_LOOP 1
+
+kevlens_name(CTRL_LOOP, "ctrl_loop");
+for (uint32_t i = 0;; i++) {
+    timespec_add_ns(&next, 2000000);                       /* 2 ms period */
+    clock_nanosleep(CLOCK_MONOTONIC, TIMER_ABSTIME, &next, NULL);
+    kevlens_release(CTRL_LOOP, i, &next);                  /* when it should have started */
+    kevlens_begin(CTRL_LOOP, i);
+    control_step();
+    kevlens_end(CTRL_LOOP, i);
+}
+```
+
+**2. Build** the target tools and your program with the QNX SDP
+(see [docs/SETUP_QNX.md](docs/SETUP_QNX.md) for a QEMU target):
+
+```sh
+source ~/qnx800/qnxsdp-env.sh
+make -C target                  # or ARCH=aarch64le for a Raspberry Pi 5
+```
+
+**3. Install** the analyser and write a contract:
+
+```sh
+pip install .                   # from a clone of this repository
+kevlens init                    # writes kevlens.yaml; edit the limits
+```
+
+**4. Capture and check** in one step, over SSH:
+
+```sh
+kevlens run -t root@my-qnx-board --upload build/my_app -s 10 \
+    --html report.html --junit junit.xml -- ./my_app
+```
+
+or capture on the target yourself (`kevlens-capture -s 10 ./my_app`) and run
+`kevlens check run.jsonl` anywhere.
+
+## Commands
+
+| Command | Purpose |
+|---|---|
+| `kevlens check TRACE [-c kevlens.yaml]` | Check a trace. `--html`, `--junit`, `--json`, `--perfetto` write reports. Exit 0 pass, 1 fail, 2 bad contract, 3 unusable trace. |
+| `kevlens run -t USER@HOST -- CMD` | Upload, capture on the target, fetch, check. |
+| `kevlens info TRACE` | What is in a trace: system, processes, sections. |
+| `kevlens perfetto TRACE` | Open the trace in [ui.perfetto.dev](https://ui.perfetto.dev): CPU tracks, per-thread states, sections with misses highlighted. |
+| `kevlens init` | Write a starter contract. |
+
+## Reports
+
+- **Terminal**: verdict, distribution, every check, worst executions, why they missed.
+- **HTML**: one self-contained file (no scripts, no network). Response time of
+  every execution against the deadline, histogram, and a "where the time
+  went" bar for each miss.
+- **JUnit**: one test case per contract check, so CI shows timing failures as
+  test failures.
+- **JSON**: schema `kevlens.result/1` for your own tooling.
+- **Perfetto**: the whole trace with kevlens sections and misses marked.
+
+## What is verified
+
+Every claim about QNX is checked against the SDP 8.0 documentation and real
+captures. See [docs/QNX_EVIDENCE.md](docs/QNX_EVIDENCE.md) for where each QNX
+feature is used and [docs/TRACE_FINDINGS.md](docs/TRACE_FINDINGS.md) for what
+the captures showed, including the mistakes along the way.
+
+- The exporter's output matches `traceprinter` for every event count, with
+  identical timestamps (`tools/check-export.py`).
+- Execution times from the trace agree with the program's own `ClockCycles()`
+  measurement (314.7 vs 315.2 µs mean on C-003).
+- 65 tests, including golden tests that pin numbers from two real captures.
+
+## Status
+
+Works today, on QNX 8.0 under QEMU x86_64: instrumentation, capture, export,
+contracts, release-based latency, miss explanations, all five report formats
+and CI. Not done yet:
+
+- scenarios 2 to 7 (overload, priority inversion and inheritance, message
+  passing chains, stress, regression);
+- detecting priority inversion and following blocking chains across processes;
+- comparing two runs for regressions;
+- measuring the instrumentation's own overhead directly (C-002 suggests a few
+  µs per call on QEMU);
+- testing on a Raspberry Pi 5.
+
+## Documentation
+
+[Architecture](docs/ARCHITECTURE.md) ·
+[Timing contracts](docs/CONTRACTS.md) ·
+[Event schema](docs/EVENT_SCHEMA.md) ·
+[QNX setup](docs/SETUP_QNX.md) ·
+[Decision log](docs/DECISIONS.md) ·
+[Changelog](CHANGELOG.md)
 
 ## Licence
-MIT; see [LICENSE](LICENSE). QNX SDP itself is **not** included and is subject
-to its own licence (QNX Everywhere, non-commercial).
+
+MIT. kevlens is an independent project for the QNX Global Hackathon and is
+not affiliated with or endorsed by BlackBerry QNX. QNX is a trademark of
+BlackBerry Limited. The repository contains no QNX SDP files.
