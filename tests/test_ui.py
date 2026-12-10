@@ -85,3 +85,22 @@ def test_diff_matches_kevlens_diff(runs):
     assert d["regressed"] and d["sections"][0]["reasons"][0].startswith("execution time p50 352.6 µs → 542.3 µs")
     assert not diff(runs, "c007-healthy-loop-base", "c007-healthy-loop-base-again", None)["regressed"]
 
+
+def test_http_serves_the_app_and_the_api(runs):
+    httpd = ThreadingHTTPServer(("127.0.0.1", 0), make_handler(runs))
+    threading.Thread(target=httpd.serve_forever, daemon=True).start()
+    base = f"http://127.0.0.1:{httpd.server_address[1]}"
+    try:
+        page = urllib.request.urlopen(base + "/").read().decode()
+        assert "<title>kevlens</title>" in page and "/app.js" in page
+        assert b"Diagram" in urllib.request.urlopen(base + "/app.js").read()
+        listed = json.load(urllib.request.urlopen(base + "/api/runs"))
+        assert {r["id"] for r in listed} == set(runs)
+        ex = json.load(urllib.request.urlopen(base + "/api/run/c004-prio-inversion-none/exec?section=high_ctrl&seq=194"))
+        assert ex["seq"] == 194
+        with pytest.raises(urllib.error.HTTPError) as e:
+            urllib.request.urlopen(base + "/api/run/nope")
+        assert e.value.code == 404
+    finally:
+        httpd.shutdown()
+        httpd.server_close()

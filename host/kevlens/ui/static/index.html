@@ -1,0 +1,36 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>kevlens</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600&family=Barlow+Condensed:wght@400;500;600&display=swap">
+<link rel="stylesheet" href="/app.css">
+</head>
+<body>
+<header class="top">
+  <a class="brand" href="#" aria-label="kevlens home">
+    <svg width="26" height="18" viewBox="0 0 26 18" aria-hidden="true"><path d="M1 14h5V4h7v10h4V7h4v7h4" fill="none" stroke="currentColor" stroke-width="2"/></svg>
+    kevlens
+  </a>
+  <nav class="tabs" role="tablist">
+    <button role="tab" data-tab="run" aria-selected="true">Run</button>
+    <button role="tab" data-tab="timeline">CPU timeline</button>
+    <button role="tab" data-tab="compare">Compare runs</button>
+  </nav>
+  <div class="system" id="system"></div>
+</header>
+<div class="layout">
+  <aside class="rail" id="rail" aria-label="Captures and sections"></aside>
+  <main id="main">
+    <section id="view-run" class="view"></section>
+    <section id="view-timeline" class="view" hidden></section>
+    <section id="view-compare" class="view" hidden></section>
+  </main>
+</div>
+<div class="tip" id="tip" role="tooltip" hidden></div>
+<script src="/app.js"></script>
+</body>
+</html>
