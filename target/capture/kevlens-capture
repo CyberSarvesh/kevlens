@@ -7,8 +7,12 @@
 #   -s seconds   length of the trace (default 5). tracelogger records for this
 #                long; the command should finish within it.
 #   -o file      exported trace (default: <workdir>/<command>-<time>.jsonl)
-#   -w dir       where the .kev is written (default: directory of -o, or .)
-#   -k           keep the raw .kev next to the export
+#   -w dir       where the raw .kev is written while tracing (default:
+#                /dev/shmem if it exists, else the directory of -o). Writing
+#                to RAM keeps the disk driver out of the measurement: on our
+#                QEMU target, tracing to disk woke devb-eide at priority 21
+#                for up to 16 ms at a time.
+#   -k           keep the raw .kev, moved next to the export
 #   -q           quiet: print only the output path
 #
 # Exit status: the command's own exit status if capture and export worked;
@@ -46,7 +50,9 @@ command -v tracelogger >/dev/null 2>&1 || die "tracelogger not found (is this a 
 stamp=$(date +%Y%m%d-%H%M%S)
 name=$(basename "$1")
 [ -n "$out" ] || out=${work:-.}/$name-$stamp.jsonl
-[ -n "$work" ] || work=$(dirname "$out")
+if [ -z "$work" ]; then
+    if [ -d /dev/shmem ] && [ -w /dev/shmem ]; then work=/dev/shmem; else work=$(dirname "$out"); fi
+fi
 mkdir -p "$work" "$(dirname "$out")" || die "cannot create $work"
 kev=$work/$name-$stamp.kev
 
@@ -72,7 +78,13 @@ wait $tl || { cat "$kev.log" >&2; die "tracelogger failed"; }
 "$exporter" -o "$out" "$kev" 2>"$out.log" || { cat "$out.log" >&2; die "kevlens-export failed"; }
 [ -n "$quiet" ] || cat "$out.log" >&2
 rm -f "$out.log" "$kev.log"
-[ -n "$keep" ] || rm -f "$kev"
+if [ -n "$keep" ]; then
+    dest=$(dirname "$out")/$(basename "$kev")
+    [ "$kev" = "$dest" ] || mv "$kev" "$dest" || die "cannot move $kev to $dest"
+    say "kept $dest"
+else
+    rm -f "$kev"
+fi
 say "wrote $out"
 [ -z "$quiet" ] || echo "$out"
 exit $status
