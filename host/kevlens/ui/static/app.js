@@ -573,7 +573,7 @@ function renderStory(host, ex) {
     right += `<h3>Release and the clock tick</h3><div class="keys">
       <i style="background:#9AA3AC"></i><span>release to the clock tick that woke it</span><span class="num">${fmt(nb.tick_wait)}</span>
       <i style="background:${C.ink}"></i><span>tick to start</span><span class="num">${fmt(nb.after_tick)}</span></div>
-      <p style="color:var(--graphite);font-size:14px;max-width:52ch">Timers expire on the 1 ms clock tick, so the first part depends on where the release falls within the tick, not on the code.</p>`;
+      <p style="color:var(--graphite);font-size:14px;max-width:52ch">An ordinary timer expires on the 1 ms clock tick, so the first part then depends on where the release falls within the tick, not on the code. A high-resolution timer does not wait for the tick.</p>`;
   }
   host.innerHTML = `<div>${left}</div><div>${right}</div>`;
 }

@@ -37,6 +37,21 @@ def clock_runs(tr: Trace) -> list[int]:
     return cached
 
 
+def woken_by_clock(tr: Trace, wake: int) -> bool:
+    """Was a clock thread running when a thread was woken at ``wake``? Then a
+    timer woke it: the clock thread delivers timer events, and does not
+    otherwise send messages or pulses to programs."""
+    spans = getattr(tr, "_clock_spans", None)
+    if spans is None:
+        spans = sorted((s.start, s.end) for k, segs in tr.segments().items()
+                       if (tr.thread_names.get(k) or "").startswith("clock_cpu_")
+                       for s in segs if s.state == "RUNNING")
+        tr._clock_spans = spans
+    i = bisect.bisect_right(spans, (wake, float("inf"))) - 1
+    # one clock thread per CPU, so look at the few latest starts
+    return any(a <= wake <= b for a, b in spans[max(0, i - 3):i + 1])
+
+
 def split(tr: Trace, sec) -> int:
     """Fill ``tick_wait_us`` and ``after_tick_us`` on the section's instances.
 

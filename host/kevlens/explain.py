@@ -3,7 +3,9 @@
 For each missed execution, the window from its release to its end is split
 by the section thread's state:
 
-late wake-up   still in NANOSLEEP after the release: the timer expired late;
+late wake-up   still in NANOSLEEP after the release, or still in RECEIVE and
+               then woken by the clock thread (a loop driven by timer pulses):
+               the timer expired late;
 waiting for CPU  READY: runnable, but other threads held every CPU;
 blocked        any other blocking state (MUTEX, SEND, REPLY, SEM, ...);
 running        RUNNING.
@@ -19,6 +21,7 @@ from bisect import bisect_right
 from collections import Counter, defaultdict
 from dataclasses import dataclass, field
 
+from .ticks import woken_by_clock
 from .trace import ThreadKey, Trace
 
 CAUSE_TEXT = {
@@ -34,6 +37,7 @@ class Breakdown:
     seq: int
     window_us: float
     late_wakeup_us: float = 0.0
+    timer_pulse: bool = False    # the late wake-up was a timer pulse, not a sleep
     cpu_wait_us: float = 0.0
     running_us: float = 0.0
     blocked_us: dict[str, float] = field(default_factory=dict)
@@ -148,6 +152,10 @@ def breakdown(tr: Trace, tl: CpuTimeline, inst, median_exec_us: float,
             ready.append((lo, hi))
         elif s.state == "NANOSLEEP" and lo < inst.begin:
             bd.late_wakeup_us += d
+        elif (s.state == "RECEIVE" and inst.release is not None and lo < inst.begin
+              and woken_by_clock(tr, s.end)):
+            bd.late_wakeup_us += d
+            bd.timer_pulse = True
         else:
             bd.blocked_us[s.state] = bd.blocked_us.get(s.state, 0.0) + d
     from .blocking import _last_cpu
@@ -192,7 +200,9 @@ def describe(tr: Trace, inst, bd: Breakdown) -> str:
     if bd.late_wakeup_us >= 1:
         tick = ""
         if inst.tick_wait_us is not None and inst.tick_wait_us >= 1:
-            tick = f" ({inst.tick_wait_us:.0f} µs of it until the clock tick that woke it)"
+            # a pulse timer may be high-resolution: its interrupt is not the tick
+            what = "clock interrupt" if bd.timer_pulse else "clock tick"
+            tick = f" ({inst.tick_wait_us:.0f} µs of it until the {what} that woke it)"
         parts.append(f"still asleep {bd.late_wakeup_us:.0f} µs after its release{tick}")
     if bd.cpu_wait_us >= 1:
         who = ""

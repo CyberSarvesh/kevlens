@@ -1,4 +1,6 @@
 from collections import Counter
+
+import pytest
 import yaml
 
 from kevlens.analysis import analyze
@@ -127,3 +129,20 @@ def test_only_the_worst_misses_get_the_costly_detail(monkeypatch):
     detailed = {seq for seq, bd in sr.breakdowns.items() if bd.detailed}
     assert detailed >= {3, 5}
     assert all(bd.cause for bd in sr.breakdowns.values())
+
+
+@pytest.mark.parametrize("waker, cause", [("clock", "late_wakeup"), ("other", "blocked:RECEIVE")])
+def test_pulse_driven_loop_woken_late(waker, cause):
+    # blocked in MsgReceivePulse at the release: a late timer only if the
+    # clock thread is what woke it
+    b = TraceBuilder().name(1, "loop")
+    b.add(0, "tn", p=1, tid=5, n="clock_cpu_0")
+    b.add(500, "th", p=100, tid=1, st="RECEIVE", pr=20)
+    waking = {"p": 1, "tid": 5} if waker == "clock" else {"p": 200, "tid": 1}
+    b.add(1890, "th", st="RUNNING", pr=254, po=1, **waking)
+    b.add(1900, "th", p=100, tid=1, st="READY", pr=20)
+    b.add(1910, "th", st="READY", pr=254, **waking)
+    b.add(1920, "th", p=100, tid=1, st="RUNNING", pr=20, po=1)
+    b.release(1, 0, 1000, 1925).run(1, 0, 1930, 100)
+    bd = analyze(b.trace(), C).sections[0].breakdowns[0]
+    assert bd.cause == cause
