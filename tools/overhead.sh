@@ -6,12 +6,12 @@
 # the cost of recording and not of losing events.
 #
 #   make -C target                      # builds overhead and overhead-off
-#   tools/overhead.sh user@host [ssh options...]
+#   tools/overhead.sh user@host [ssh options...]   (ARCH=aarch64le for a Pi)
 set -e
 [ $# -ge 1 ] || { sed -n '2,10s/^# \{0,1\}//p' "$0" >&2; exit 64; }
 target=$1; shift
 here=$(cd "$(dirname "$0")/.." && pwd)
-build=$here/target/build/x86_64
+build=$here/target/build/${ARCH:-x86_64}
 dir=/data/kevlens
 n=1000 r=30
 

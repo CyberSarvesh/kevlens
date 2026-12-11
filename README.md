@@ -216,7 +216,8 @@ mutex and message-passing blocking chains, priority-inversion detection,
 run-to-run regression checks, all seven scenarios, all five report formats
 and CI. Not done yet:
 
-- testing on a Raspberry Pi 5;
+- testing on a Raspberry Pi 5: the target code cross-compiles for `aarch64le`
+  with `-Werror` (SDP 8.0 Build 141) but has not run on ARM hardware;
 - lower memory use for very long captures (~780 MB for 830,000 events);
 - priority-ceiling mutexes are decoded but not yet exercised by a scenario.
 
