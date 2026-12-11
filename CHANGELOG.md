@@ -37,6 +37,8 @@ All notable changes to kevlens. The format follows
   scenario's verdict.
 - Overhead benchmark (`target/bench/overhead.c`, `tools/overhead.sh`) and its
   results (C-009).
+- Scenario 8: late wake-ups fixed with a high-resolution timer (C-010).
+- Fixed: late timer pulses were reported as 'blocked in state RECEIVE'.
 - Fixed: on Windows, piped output crashed on the check marks and exited 1.
 - `kevlens ui`: a local web app over real captures with timing diagrams of
   any execution, blocking chains, a zoomable CPU timeline and run comparison.

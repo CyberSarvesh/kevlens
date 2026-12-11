@@ -44,7 +44,7 @@ HTML, Perfetto, JSON and JUnit output with CI-friendly exit codes.
 | `target/include/kevlens.h` | Header-only instrumentation library (C, C++-compatible) | QNX |
 | `target/capture/` | `kevlens-capture` runner (wraps tracelogger) | QNX |
 | `target/export/` | `kevlens-export`, `.kev` → JSONL via libtraceparser | QNX |
-| `scenarios/NN-name/` | Seven scenarios, each with a contract and a README of real results: healthy loop, overload, preemption, priority inversion, message chain, stress (the interference generators), regression workflow | QNX (07's script runs on the host) |
+| `scenarios/NN-name/` | Eight scenarios, each with a contract and a README of real results: healthy loop, overload, preemption, priority inversion, message chain, stress (the interference generators), regression workflow, timer resolution | QNX (07's script runs on the host) |
 | `scenarios/common/periodic.h` | Shared helpers: calibrated work, `SCHED_FIFO`, `pin_to_cpu()`, `sleep_until()` | QNX |
 | `host/kevlens/` | Python package: model, analyses, outputs, CLI | Host |
 | `tests/golden/` | Real exported captures (gzipped JSONL) with cross-checked expectations | Host |

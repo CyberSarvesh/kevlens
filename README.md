@@ -184,7 +184,8 @@ FAIL  ctrl_loop  500 Hz control loop
 ```
 
 It fails, and the report says why: the program is quick, but its timer
-expires only on the 1 ms clock tick.
+expires only on the 1 ms clock tick. [Scenario 8](scenarios/08-timer-resolution)
+shows the QNX 8.0 fix.
 
 or capture on the target yourself (`kevlens-capture -s 10 ./my_app`) and run
 `kevlens check run.jsonl` anywhere.
@@ -203,7 +204,7 @@ or capture on the target yourself (`kevlens-capture -s 10 ./my_app`) and run
 
 ## Scenarios
 
-Seven scenarios in [`scenarios/`](scenarios): a healthy baseline, five timing
+Eight scenarios in [`scenarios/`](scenarios): a healthy baseline, six timing
 problems and a regression workflow, each with a contract and a README of what
 kevlens reported on real runs:
 
@@ -216,6 +217,7 @@ kevlens reported on real runs:
 | 5 | message-passing chain | client → gateway → worker; a fixed-priority worker channel inverts through two hops (worst wait 45.7 ms) |
 | 6 | stress | CPU, file and message load; prio 40 passes, prio 8 fails blaming the hogs |
 | 7 | regression | base, candidate and control runs; `kevlens diff` flags the slower build only |
+| 8 | late timer wake-up | with the 1 ms tick 1914 of 2,000 executions miss; with a QNX 8.0 high-resolution timer (`TIMER_TOLERANCE`) 52 do |
 
 Example, scenario 4 without inheritance (golden C-004):
 
@@ -249,8 +251,8 @@ the captures showed, including the mistakes along the way.
   identical timestamps (`tools/check-export.py`).
 - Execution times from the trace agree with the program's own `ClockCycles()`
   measurement (314.7 vs 315.2 µs mean on C-003).
-- 121 tests, including golden tests that pin the verdicts and explanations
-  of eleven real captures, and a CI step that checks the scenario contracts'
+- 125 tests, including golden tests that pin the verdicts and explanations
+  of thirteen real captures, and a CI step that checks the scenario contracts'
   exit codes on them through the command line (the stress scenario has no
   committed capture).
 - Priority inheritance, server priority inheritance, `THSEND` and the 1 ms
@@ -262,7 +264,7 @@ the captures showed, including the mistakes along the way.
 Works today, on QNX 8.0 under QEMU x86_64: instrumentation, capture, export,
 contracts, release-based latency split at the clock tick, miss explanations,
 mutex and message-passing blocking chains, priority-inversion detection,
-run-to-run regression checks, all seven scenarios, all five report formats
+run-to-run regression checks, all eight scenarios, all five report formats
 and CI. Not done yet:
 
 - testing on a Raspberry Pi 5: the target code cross-compiles for `aarch64le`

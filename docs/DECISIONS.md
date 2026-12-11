@@ -177,3 +177,13 @@ request. The server binds to 127.0.0.1 only.
 **Alternatives:** a JS framework with a bundler (adds a toolchain to a
 Python package); Perfetto alone (shows the trace, not why a deadline was
 missed).
+
+## D-015 · Fix late wake-ups per timer, not by changing the tick
+
+Scenario 8 uses a timer tolerance. The first plan was to shorten the tick with
+`ClockPeriod()`, but on QNX 8.0 that call only reads it ("new" must be NULL);
+the tick is a boot option (`procnto -C`).
+
+**Alternatives:** rebuilding the image with another tick (changes the target
+every earlier capture came from, and every thread on it); busy-waiting to the
+release time (burns a CPU).

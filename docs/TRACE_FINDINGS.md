@@ -337,3 +337,23 @@ microseconds on this virtual machine. That agrees with C-002, where the
 program's own timing exceeded the trace's by about 10 µs per execution. Not
 yet explained: why a cold recorded call costs so much more than a warm one
 (not measured on real hardware either).
+
+## C-010 · high-resolution timer against the clock tick (2026-12-11)
+- **Program:** `scenarios/08-timer-resolution/hr_loop.c`: 500 Hz, SCHED_FIFO
+  20, 4,000 units of work, woken by a periodic `timer_create()` pulse. `-H`
+  adds `timer_settime(TIMER_TOLERANCE)` with 1 ns before arming.
+- **Runs:** tick, high-resolution, tick, high-resolution; 2,000 executions
+  each, QEMU x86_64, 2 vCPUs.
+
+| run | start latency p50 / p99 | to clock interrupt p50 | misses of 1 ms |
+|---|---|---|---|
+| tick 1 | 788.5 / 1213.7 µs | 676.0 µs | 1914 |
+| tick 2 | 1018.4 / 1411.4 µs | 904.0 µs | 2000 |
+| high-resolution 1 | 215.2 / 644.3 µs | 103.5 µs | 52 |
+| high-resolution 2 | 185.8 / 525.8 µs | 87.2 µs | 17 |
+
+- The tolerance was accepted for root without any extra call.
+- High resolution did not make the loop pass: 37 and 9 of its misses are still
+  late wake-ups. Not explained; not measured on real hardware.
+- **Analyser gap found and fixed:** a pulse-driven loop waits in RECEIVE, not
+  NANOSLEEP, and its misses were reported as "blocked in state RECEIVE".
