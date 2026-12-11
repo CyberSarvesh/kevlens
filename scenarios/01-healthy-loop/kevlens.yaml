@@ -1,0 +1,9 @@
+# Scenario 1 contract: the baseline that must pass. Every execution of the
+# 500 Hz loop finishes before the next one is released.
+version: 1
+sections:
+  ctrl_loop:
+    description: 500 Hz loop, prio 20, nothing competing with it
+    period_us: 2000
+    deadline_us: 2000
+    min_executions: 1000
