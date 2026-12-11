@@ -205,11 +205,23 @@ mutex and message-passing blocking chains, priority-inversion detection,
 run-to-run regression checks, all seven scenarios, all five report formats
 and CI. Not done yet:
 
-- measuring the instrumentation's own overhead directly (C-002 suggests a few
-  µs per call on QEMU);
 - testing on a Raspberry Pi 5;
 - lower memory use for very long captures (~780 MB for 830,000 events);
 - priority-ceiling mutexes are decoded but not yet exercised by a scenario.
+
+## What the instrumentation costs
+
+Measured on the QEMU target ([C-009](docs/TRACE_FINDINGS.md)), median of
+three runs, for one `kevlens_begin` + `kevlens_end` pair:
+
+| | tight loop | right after a sleep, as a periodic loop does |
+|---|---|---|
+| `KEVLENS_DISABLE` | nothing | nothing |
+| compiled in, no trace being recorded | 7–8 ns | 0.33–0.37 µs |
+| while `tracelogger` records | 0.5–0.65 µs | 11–34 µs |
+
+The last cell is the one to budget for. It is measured under virtualisation;
+it has not been measured on real hardware.
 
 ## Documentation
 

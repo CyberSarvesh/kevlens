@@ -29,3 +29,4 @@ the code exists and has run; never before.
 | Scenario 6 | `scenarios/06-stress/stress.c` | `_syspage_ptr->num_cpu`, `/dev/shmem` file I/O, channels | C-008: prio 40 passes, `-P 8` fails naming the prio 9 hogs |
 | Regression runs | `scenarios/07-regression/regress.sh`, `host/kevlens/diff.py` | `kevlens run` over SSH to the target | C-007 goldens; CI step "scenario verdicts" |
 | Exporter on small targets | `kevlens-export.c` write checks, temporary file next to the output | `/tmp` → `/data/var/tmp` on the QEMU image | full `/data`: exit 1, no partial file (tested by filling `/data`) |
+| Instrumentation overhead | `target/bench/overhead.c`, `tools/overhead.sh` | `ClockCycles()`, `SYSPAGE_ENTRY(qtime)`, `trace_logi()` with and without `tracelogger` | C-009: all 90,500 events recorded, 0 dropped |

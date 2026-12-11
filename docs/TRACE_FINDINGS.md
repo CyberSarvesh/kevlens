@@ -90,6 +90,7 @@ The program's own window also contains the two `trace_logi()` calls, so it
 should read slightly longer, and it does (about 10 µs). This suggests each
 `trace_logi()` costs on the order of 5 µs on QEMU/KVM. **That is too large to
 ignore**, and must be measured directly before we publish overhead numbers.
+Measured in C-009.
 
 ### Observations that shape the analyser
 - `THCREATE` events carry only pid/tid (no priority/policy), even in wide mode.
@@ -310,3 +311,29 @@ The starved run took 6 minutes to analyse: 2,494 misses whose windows all
 covered the same 1.7 s of context switches. After indexing thread segments
 and detailing only the 20 worst misses, the two runs analyse in 19 and 28 s,
 about 10 s of it reading 830k JSON events, and use ~780 MB of memory.
+
+## C-009 · cost of the kevlens.h calls (2026-12-11)
+- **Program:** `target/bench/overhead.c`, run by `tools/overhead.sh` on the
+  QEMU x86_64 target (2 vCPUs, host not idle): 30 batches of 1,000 calls,
+  then 500 single begin+end pairs, each straight after a 2 ms sleep. Built
+  with `-O2`, normal priority (not FIFO). Three complete runs.
+- **Recording check:** in every traced run the export held all 30,500 begin,
+  30,500 end and 30,000 release events, with 0 dropped by the kernel.
+
+Medians per call, three runs (warm = tight loop):
+
+| | compiled out | not tracing | tracing |
+|---|---|---|---|
+| begin+end pair, warm | 0 ns | 7–8 ns | 525–654 ns |
+| `kevlens_release`, warm | 0 ns | 20–27 ns | 326–381 ns |
+| begin+end pair, cold (after a sleep) | 10 ns | 331–371 ns | 11.1–33.5 µs |
+
+The cold figures include the two `ClockCycles()` reads (10 ns, the compiled-out
+column). Tracing cold pairs had a p99 of 36–199 µs and one sample of 1.1 ms.
+
+**What it means.** A tight-loop number would have been flattering: a periodic
+loop makes its calls right after waking, where a recorded pair costs tens of
+microseconds on this virtual machine. That agrees with C-002, where the
+program's own timing exceeded the trace's by about 10 µs per execution. Not
+yet explained: why a cold recorded call costs so much more than a warm one
+(not measured on real hardware either).
