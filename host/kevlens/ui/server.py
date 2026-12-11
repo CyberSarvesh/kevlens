@@ -19,6 +19,7 @@ import json
 import threading
 import traceback
 from bisect import bisect_right
+from collections import Counter
 from dataclasses import dataclass, field
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from importlib import resources
@@ -146,6 +147,22 @@ def _roles(rr: RunResult) -> dict:
     return roles
 
 
+def default_seq(sr) -> int | None:
+    """The execution a section opens on: the worst miss of its most common
+    cause, so the first thing shown is what the section is typically doing
+    wrong and not a one-off (a host stall, say). Without misses, the worst."""
+    ins = [i for i in sr.section.instances if i.thread]
+    if not ins:
+        return None
+    size = lambda i: i.response_us if i.response_us is not None else i.exec_us
+    missed = [i for i in ins if i.missed and i.seq in sr.breakdowns]
+    if missed:
+        causes = Counter(sr.breakdowns[i.seq].cause for i in missed)
+        top = causes.most_common(1)[0][0]
+        ins = [i for i in missed if sr.breakdowns[i.seq].cause == top]
+    return max(ins, key=size).seq
+
+
 def run_summary(run: Run) -> dict:
     rr = run.result()
     tr = rr.trace
@@ -165,6 +182,7 @@ def run_summary(run: Run) -> dict:
             "checks": [{"label": ch.label, "limit": ch.limit, "measured": _r(ch.measured, 3),
                         "unit": ch.unit, "passed": ch.passed, "detail": ch.detail} for ch in sr.checks],
             "summary": sr.explanations[0] if sr.explanations else None,
+            "default_seq": default_seq(sr),
             "x": {   # one entry per execution, column-wise
                 "seq": [i.seq for i in ins],
                 "begin": [us(i.begin) for i in ins],

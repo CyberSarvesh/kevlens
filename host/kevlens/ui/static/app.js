@@ -153,13 +153,13 @@ async function selectRun(id, section, seq) {
   S.section = pick ? pick.name : null;
   renderRail();
   renderRun();
-  if (pick) selectExec(seq != null && pick.x.seq.includes(seq) ? seq : defaultSeq(pick));
+  if (pick) selectExec(seq != null && pick.x.seq.includes(seq) ? seq : pick.default_seq);
   if (S.tab === "timeline") Timeline.show(true);
 }
 function selectSection(name) {
   S.section = name; S.exec = null;
   renderRail(); renderRun();
-  selectExec(defaultSeq(curSection()));
+  selectExec(curSection().default_seq);
 }
 const curSection = () => S.sums[S.run]?.sections.find(s => s.name === S.section);
 function worstIndex(sec, onlyMissed) {
@@ -171,7 +171,7 @@ function worstIndex(sec, onlyMissed) {
   }
   return best;
 }
-function defaultSeq(sec) {
+function worstSeq(sec) {
   if (!sec || !sec.x.seq.length) return null;
   const i = worstIndex(sec, true);
   return sec.x.seq[i >= 0 ? i : worstIndex(sec, false)];
@@ -352,7 +352,7 @@ document.addEventListener("click", e => {
   if (g === "prev") selectExec(ex.prev);
   if (g === "next") selectExec(ex.next);
   if (g === "miss") selectExec(nextMiss(1));
-  if (g === "worst") selectExec(defaultSeq(curSection()));
+  if (g === "worst") selectExec(worstSeq(curSection()));
   if (g === "timeline") { Timeline.view = [ex.lo, ex.hi]; Timeline.key = S.run; setTab("timeline"); }
 });
 document.addEventListener("keydown", e => {
@@ -360,7 +360,7 @@ document.addEventListener("keydown", e => {
   if (e.key === "ArrowLeft" && S.exec.prev != null) selectExec(S.exec.prev);
   else if (e.key === "ArrowRight" && S.exec.next != null) selectExec(S.exec.next);
   else if (e.key === "m") selectExec(nextMiss(1));
-  else if (e.key === "w") selectExec(defaultSeq(curSection()));
+  else if (e.key === "w") selectExec(worstSeq(curSection()));
   else return;
   e.preventDefault();
 });

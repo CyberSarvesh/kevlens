@@ -110,3 +110,27 @@ def test_demo_finds_the_clone_from_a_subfolder(tmp_path):
     from kevlens.ui.server import REPO, find_repo
     assert find_repo(REPO / "scenarios" / "04-priority-inversion") == REPO
     assert find_repo(tmp_path) in (None, REPO)   # outside a clone: only an editable install's tree
+
+
+@pytest.mark.parametrize("rid, section, cause", [
+    ("c005-preemption", "ctrl_500hz", "cpu_wait"),
+    ("c005-overload", "ctrl_loop", "long_exec"),
+    ("c004-prio-inversion-none", "high_ctrl", "priority_inversion"),
+    ("c006-msg-chain-fixed", "ctrl_request", "priority_inversion"),
+])
+def test_section_opens_on_its_dominant_cause(runs, rid, section, cause):
+    sec = next(x for x in run_summary(runs[rid])["sections"] if x["name"] == section)
+    x = sec["x"]
+    i = x["seq"].index(sec["default_seq"])
+    assert x["missed"][i] and x["cause"][i] == cause
+    same = [r for r, c, m in zip(x["response"], x["cause"], x["missed"]) if m and c == cause]
+    assert x["response"][i] == max(same)
+
+
+def test_default_stays_the_documented_executions(runs):
+    # the README captions and screenshots show these
+    for rid, section, seq in [("c004-prio-inversion-none", "high_ctrl", 194),
+                              ("c006-msg-chain-fixed", "ctrl_request", 216),
+                              ("c004-prio-inversion-inherit", "high_ctrl", 110)]:
+        sec = next(x for x in run_summary(runs[rid])["sections"] if x["name"] == section)
+        assert sec["default_seq"] == seq
