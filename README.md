@@ -10,6 +10,13 @@ down in a small YAML file, and kevlens tells you, in CI, whether every
 execution met them. When one didn't, it tells you **why**, using the
 kernel's own record of what every thread was doing.
 
+<p align="center"><img src="docs/img/ui-inversion.png" width="880" alt="kevlens ui: execution #194 of high_ctrl drawn as a timing diagram. high (prio 30) is blocked 18.2 ms on a mutex held by low (prio 10), which sits ready while med (prio 20) and devb-eide (prio 21) run; the miss is attributed to priority inversion."></p>
+
+<sub>One missed deadline from golden capture C-004, taken apart by `kevlens ui`:
+the prio 30 thread waits 18.2 ms on a mutex held by a prio 10 thread, while
+a prio 20 thread runs 11.5 ms in its place. A real QNX 8.0 trace; every
+number comes from the kernel's events.</sub>
+
 ```
 $ kevlens check run.jsonl.gz -c kevlens.yaml
 FAIL  ctrl_loop  500 Hz control loop
@@ -39,6 +46,8 @@ pip install .
 kevlens ui            # opens the scenario captures in your browser
 ```
 
+<p align="center"><img src="docs/img/ui-overview.png" width="880" alt="kevlens ui: the captures with their verdicts, the headline 'high_ctrl missed 216 of 250 deadlines', and the response time of every execution against the 7 ms deadline."></p>
+
 `kevlens ui` runs a small local web app (standard library only) over real
 traces. Pick any execution and it is drawn as a datasheet timing diagram:
 every thread involved as a signal (running, ready, blocked, asleep), the
@@ -48,6 +57,15 @@ Beside it: where the time went, what it waited for (through message-passing
 chains), and the kernel's account in words. There is also a zoomable CPU
 timeline and a "Compare runs" view of `kevlens diff`. Open your own capture
 with `kevlens ui run.jsonl.gz -c kevlens.yaml`.
+
+| The same program with `PTHREAD_PRIO_INHERIT` | A message chain with a fixed-priority server |
+|---|---|
+| <img src="docs/img/ui-inheritance.png" alt="With inheritance, the holder low runs at inherited priority 30 (marked with an up arrow 30) until it unlocks, so the waiter is on time and no inversion is reported."> | <img src="docs/img/ui-chain.png" alt="client (prio 30) waits 45.7 ms for a reply from gateway, which waits for worker (prio 10), while devb-eide and a prio 20 hog run in its place: priority inversion through two hops."> |
+| The holder runs at the waiter's priority (↑30) until it unlocks: passes. | client → gateway → worker; the worker's channel keeps it at 10 while a prio 20 hog runs: 40.5 ms late. |
+
+<p align="center"><img src="docs/img/ui-compare.png" width="760" alt="Compare runs: the slower build's execution time grew 189.7 µs at the median against ±23.7 µs of measured noise, so kevlens reports a regression, while the 206 µs start-latency change is attributed to the clock-tick phase and ignored."></p>
+
+Screenshots are made from the golden captures with `tools/ui-screenshots.py`.
 
 ## How it works
 
