@@ -10,12 +10,17 @@ permissions:
 
 jobs:
   test:
-    name: tests (Python ${{ matrix.python }})
-    runs-on: ubuntu-latest
+    name: tests (${{ matrix.os }}, Python ${{ matrix.python }})
+    runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
       matrix:
+        os: [ubuntu-latest]
         python: ["3.10", "3.11", "3.12", "3.13"]
+        # The analyser runs on the developer's PC, whatever that is.
+        include:
+          - {os: windows-latest, python: "3.12"}
+          - {os: macos-latest, python: "3.12"}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -23,6 +28,26 @@ jobs:
           python-version: ${{ matrix.python }}
       - run: pip install -e ".[test]"
       - run: pytest -q
+      # What a visitor does: a plain install, then the CLI and the UI.
+      - name: installed command line and web UI
+        shell: bash
+        run: |
+          python -m venv smoke
+          if [ -d smoke/Scripts ]; then bin=smoke/Scripts; else bin=smoke/bin; fi
+          "$bin/python" -m pip install -q .
+          "$bin/kevlens" check tests/golden/c004-prio-inversion-inherit.jsonl.gz \
+            -c scenarios/04-priority-inversion/kevlens.yaml > check.txt
+          cat check.txt
+          "$bin/kevlens" ui --no-open --port 8765 > ui.log 2>&1 &
+          ui=$!
+          ok=0
+          for _ in $(seq 60); do
+            if curl -sf http://127.0.0.1:8765/api/runs -o runs.json; then ok=1; break; fi
+            sleep 1
+          done
+          kill $ui || true
+          if [ $ok != 1 ]; then cat ui.log; exit 1; fi
+          python -c 'import json; n = len(json.load(open("runs.json"))); print(n, "captures served"); assert n == 10'
 
   # Runs kevlens the way a project's CI would, on the real QNX 8.0 capture in
   # tests/golden. The healthy loop misses its 1 ms deadline 8 times under
