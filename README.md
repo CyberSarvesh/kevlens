@@ -154,12 +154,13 @@ or capture on the target yourself (`kevlens-capture -s 10 ./my_app`) and run
 
 ## Scenarios
 
-Seven sample programs in [`scenarios/`](scenarios), each causing one timing
-problem, with a contract and a README of what kevlens reported on real runs:
+Seven scenarios in [`scenarios/`](scenarios): a healthy baseline, five timing
+problems and a regression workflow, each with a contract and a README of what
+kevlens reported on real runs:
 
 | # | Scenario | What kevlens says |
 |---|---|---|
-| 1 | healthy loop | passes; misses on QEMU are late timer wake-ups |
+| 1 | healthy loop | passes its 2 ms period; against a 1 ms deadline, misses are late timer wake-ups |
 | 2 | overload | 101 misses, 89 by long execution |
 | 3 | preemption | 124 misses, 97 by waiting for a CPU, naming the prio 40 thread |
 | 4 | priority inversion | without inheritance: 216 misses, all priority inversion, naming the medium-priority thread; with `PTHREAD_PRIO_INHERIT`: passes, showing the boost |
@@ -199,9 +200,10 @@ the captures showed, including the mistakes along the way.
   identical timestamps (`tools/check-export.py`).
 - Execution times from the trace agree with the program's own `ClockCycles()`
   measurement (314.7 vs 315.2 µs mean on C-003).
-- 106 tests, including golden tests that pin the verdicts and explanations
-  of eleven real captures, and a CI step that checks every scenario's exit
-  code through the command line.
+- 119 tests, including golden tests that pin the verdicts and explanations
+  of eleven real captures, and a CI step that checks the scenario contracts'
+  exit codes on them through the command line (the stress scenario has no
+  committed capture).
 - Priority inheritance, server priority inheritance, `THSEND` and the 1 ms
   clock tick were each confirmed in a capture before the analyser relied on
   them ([TRACE_FINDINGS](docs/TRACE_FINDINGS.md) C-004 to C-008).
