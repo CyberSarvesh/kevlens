@@ -1,0 +1,10 @@
+# Scenario 8 contract, used for both timer modes: the 500 Hz loop must start
+# within 500 us of its release and finish within 1 ms of it.
+version: 1
+sections:
+  ctrl_loop:
+    description: 500 Hz loop, prio 20, woken by a periodic timer pulse
+    period_us: 2000
+    deadline_us: 1000
+    max_start_latency_us: 500
+    min_executions: 1000
