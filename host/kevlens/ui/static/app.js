@@ -228,7 +228,7 @@ function statsTable(sec) {
   }
   h += `</table><ul class="checks">`;
   for (const c of sec.checks)
-    h += `<li><span class="m ${c.passed ? "pass" : "fail"}">${c.passed ? "✓" : "✗"}</span><span>${esc(c.label)}${c.measured != null ? `: <span class="num">${fmt(c.measured)}</span>` : ""}${c.detail ? ` <span style="color:var(--graphite)">(${esc(c.detail)})</span>` : ""}</span></li>`;
+    h += `<li><span class="m ${c.passed ? "pass" : "fail"}">${c.passed ? "✓" : "✗"}</span><span>${esc(c.label)}${c.measured != null ? `: <span class="num">${c.unit === "µs" ? fmt(c.measured) : c.measured.toLocaleString()}</span>` : ""}${c.detail ? ` <span style="color:var(--graphite)">(${esc(c.detail)})</span>` : ""}</span></li>`;
   return h + `</ul>`;
 }
 
@@ -399,6 +399,22 @@ const Diagram = {
     }
     o.push(`<text x="${G - 12}" y="${AX - 8}" text-anchor="end" font-size="13" fill="${C.graphite}">time since release</text>`);
 
+    // markers: lines under the lanes and labels, so they never cut through text
+    const m = ex.marks, nb = ex.numbers, markLabels = [];
+    const marks = [["release", m.release, C.ink, "released"], ["tick", m.tick, C.graphite, "clock tick"],
+      ["begin", m.begin, C.signal, "started"], ["end", m.end, C.signal, "finished"], ["deadline", m.deadline, C.deadline, "deadline"]]
+      .filter(x => x[1] != null && x[1] >= lo && x[1] <= hi);
+    const rowEnd = [-1e9, -1e9, -1e9];
+    for (const [k, t, color, label] of marks.sort((a, b) => a[1] - b[1])) {
+      const x = X(t), half = label.length * 3.4 + 6;
+      let row = rowEnd.findIndex(e => x - half > e);
+      if (row < 0) row = 2;
+      rowEnd[row] = x + half;
+      const dash = k === "tick" ? `stroke-dasharray="2 3"` : k === "deadline" ? "" : `stroke-dasharray="6 3"`;
+      o.push(`<line x1="${x}" x2="${x}" y1="${16 + row * 15}" y2="${H - 8}" stroke="${color}" stroke-width="${k === "deadline" ? 2 : 1.2}" ${dash} opacity=".9"/>`);
+      markLabels.push(`<text x="${x}" y="${12 + row * 15}" text-anchor="middle" font-size="12.5" fill="${color}" style="paint-order:stroke" stroke="${C.sheet}" stroke-width="4">${label}</text>`);
+    }
+
     // dimension lines (start latency, response) under the axis
     const dim = (a, b, y, label, color) => {
       if (a == null || b == null || X(b) - X(a) < 2) return;
@@ -408,7 +424,6 @@ const Diagram = {
       const tx = Math.min(Math.max((xa + xb) / 2, G + 60), W - R - 60);
       o.push(`<text x="${tx}" y="${y - 4}" text-anchor="middle" font-size="13" style="paint-order:stroke" stroke="${C.sheet}" stroke-width="4" fill="${color}">${esc(label)}</text>`);
     };
-    const m = ex.marks, nb = ex.numbers;
     if (m.release != null) {
       dim(m.release, m.begin, AX + 26, `start latency ${fmt(nb.latency)}`, C.ink);
       if (nb.missed && m.deadline != null) {
@@ -488,20 +503,7 @@ const Diagram = {
       }
     });
 
-    // markers through every lane
-    const marks = [["release", m.release, C.ink, "released"], ["tick", m.tick, C.graphite, "clock tick"],
-      ["begin", m.begin, C.signal, "started"], ["end", m.end, C.signal, "finished"], ["deadline", m.deadline, C.deadline, "deadline"]]
-      .filter(x => x[1] != null && x[1] >= lo && x[1] <= hi);
-    const rowEnd = [-1e9, -1e9, -1e9];
-    for (const [k, t, color, label] of marks.sort((a, b) => a[1] - b[1])) {
-      const x = X(t), half = label.length * 3.4 + 6;
-      let row = rowEnd.findIndex(e => x - half > e);
-      if (row < 0) row = 2;
-      rowEnd[row] = x + half;
-      const dash = k === "tick" ? `stroke-dasharray="2 3"` : k === "deadline" ? "" : `stroke-dasharray="6 3"`;
-      o.push(`<line x1="${x}" x2="${x}" y1="${16 + row * 15}" y2="${H - 8}" stroke="${color}" stroke-width="${k === "deadline" ? 2 : 1.2}" ${dash} opacity=".9"/>`);
-      o.push(`<text x="${x}" y="${12 + row * 15}" text-anchor="middle" font-size="12.5" fill="${color}">${label}</text>`);
-    }
+    o.push(...markLabels);   // labels on top of everything
     o.push(`</svg>`);
     host.innerHTML = o.join("");
     for (const p of host.querySelectorAll(".wave.draw")) p.style.setProperty("--len", Math.ceil(p.getTotalLength()));
