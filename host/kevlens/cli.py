@@ -289,7 +289,8 @@ def cmd_ui(args) -> int:
     if args.demo or not args.traces:
         runs += demo_runs()
     if not runs:
-        raise KevlensError("no traces to open", "pass a trace, or run from a clone of the repository for --demo")
+        raise KevlensError("no traces to open: the golden captures were not found here or in any folder above",
+                           "pass a trace, or run `kevlens ui` inside a clone of the kevlens repository")
     return serve(runs, port=args.port, open_browser=not args.no_open)
 
 

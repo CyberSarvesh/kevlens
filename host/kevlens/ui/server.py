@@ -94,13 +94,28 @@ class Run:
                 "loaded": self._rr is not None}
 
 
-def demo_runs(golden: Path = REPO / "tests" / "golden") -> list[Run]:
+def find_repo(start: Path | None = None) -> Path | None:
+    """The clone holding the golden captures: the current folder or one
+    above it (after ``pip install .`` the package no longer sits in the
+    clone), else the source tree of an editable install."""
+    start = (start or Path.cwd()).resolve()
+    for base in (start, *start.parents, REPO):
+        if (base / "tests" / "golden").is_dir() and (base / "scenarios").is_dir():
+            return base
+    return None
+
+
+def demo_runs(repo: Path | None = None) -> list[Run]:
+    repo = repo or find_repo()
+    if repo is None:
+        return []
+    golden = repo / "tests" / "golden"
     runs = []
     for stem, scen, label, note in DEMO:
         p = golden / f"{stem}.jsonl.gz"
         if not p.exists():
             continue
-        c = REPO / "scenarios" / scen / "kevlens.yaml" if scen else None
+        c = repo / "scenarios" / scen / "kevlens.yaml" if scen else None
         if c is not None and not c.exists():
             c = None
         runs.append(Run(stem, label, p, c, note, starter=scen is None))

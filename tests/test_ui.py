@@ -104,3 +104,9 @@ def test_http_serves_the_app_and_the_api(runs):
     finally:
         httpd.shutdown()
         httpd.server_close()
+
+
+def test_demo_finds_the_clone_from_a_subfolder(tmp_path):
+    from kevlens.ui.server import REPO, find_repo
+    assert find_repo(REPO / "scenarios" / "04-priority-inversion") == REPO
+    assert find_repo(tmp_path) in (None, REPO)   # outside a clone: only an editable install's tree
