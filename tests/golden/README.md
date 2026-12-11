@@ -45,3 +45,11 @@ The raw `.kev` (sha256 `bf731c92…9652`) is not committed.
 These files contain kernel trace data (process names, thread states,
 timestamps) from our own test image. They contain no QNX binaries, headers
 or licence material (decision D-004).
+
+## C-010: one loop, tick timer and high-resolution timer
+
+`kevlens run ... -s 6 -- ./hr_loop` and `./hr_loop -H` (scenario 8) on the
+same QEMU target, 2026-12-11; the first run of each mode, 0 dropped events.
+Not cross-checked against `traceprinter`. SHA-256 of the files:
+`c010-timer-tick` `493c7f8f...53f68bc`, `c010-timer-highres`
+`17319b00...f65e09`.

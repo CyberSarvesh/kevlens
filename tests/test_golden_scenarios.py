@@ -124,3 +124,17 @@ def test_c007_diff_flags_the_slower_build_only():
     assert res.regressed
     assert sd.reasons[0] == "execution time p50 352.6 µs → 542.3 µs (+189.7 µs, +54%)"
     assert "median execution time grew by 189.7 µs: the code itself is slower" in sd.notes
+
+
+# ---- scenario 8: tick timer against high-resolution timer -----------------
+
+@pytest.mark.parametrize("name, misses, causes, start_p50", [
+    ("c010-timer-tick", 1914, "1914 by late timer wake-up.", 788),
+    ("c010-timer-highres", 52, "37 by late timer wake-up, 13 by long execution, 2 by waiting for a CPU.", 215),
+])
+def test_c010_high_resolution_timer_removes_most_late_wakeups(name, misses, causes, start_p50):
+    rr = run(name, "08-timer-resolution")
+    assert not rr.passed
+    sr = section(rr, "ctrl_loop")
+    assert len(sr.misses) == misses and sr.explanations[0] == f"{misses} miss(es): {causes}"
+    assert round(sr.stats["start_latency"].p50) == start_p50

@@ -83,6 +83,8 @@ jobs:
             [ "$got" -eq "$1" ] || bad=1
           }
           expect 0 c003-healthy-loop-release-marks 01-healthy-loop
+          expect 1 c010-timer-tick 08-timer-resolution
+          expect 1 c010-timer-highres 08-timer-resolution
           expect 1 c004-prio-inversion-none 04-priority-inversion
           expect 0 c004-prio-inversion-inherit 04-priority-inversion
           expect 1 c005-overload 02-overload
