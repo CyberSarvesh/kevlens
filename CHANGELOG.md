@@ -37,6 +37,7 @@ All notable changes to kevlens. The format follows
   scenario's verdict.
 - Overhead benchmark (`target/bench/overhead.c`, `tools/overhead.sh`) and its
   results (C-009).
+- Fixed: on Windows, piped output crashed on the check marks and exited 1.
 - `kevlens ui`: a local web app over real captures with timing diagrams of
   any execution, blocking chains, a zoomable CPU timeline and run comparison.
   Fonts are bundled; the page makes no network request.

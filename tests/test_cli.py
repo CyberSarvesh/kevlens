@@ -1,4 +1,8 @@
 import json
+import os
+import subprocess
+import sys
+from pathlib import Path
 from xml.etree import ElementTree as ET
 
 import pytest
@@ -87,3 +91,15 @@ def test_info(traces, capsys):
 
 def test_no_command_prints_help(capsys):
     assert main([]) == 2
+
+
+def test_output_survives_a_windows_code_page():
+    # redirected output on Windows is cp1252, which cannot encode the marks
+    root = Path(__file__).resolve().parents[1]
+    r = subprocess.run(
+        [sys.executable, "-m", "kevlens", "check", str(root / "tests/golden/c004-prio-inversion-inherit.jsonl.gz"),
+         "-c", str(root / "scenarios/04-priority-inversion/kevlens.yaml")],
+        env={**os.environ, "PYTHONIOENCODING": "cp1252"}, capture_output=True)
+    assert r.returncode == 0, r.stderr.decode(errors="replace")
+    assert "\u2713" in r.stdout.decode("utf-8")
+

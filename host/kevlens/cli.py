@@ -294,7 +294,20 @@ def cmd_ui(args) -> int:
     return serve(runs, port=args.port, open_browser=not args.no_open)
 
 
+def _utf8_if_needed() -> None:
+    """Windows encodes piped output with the ANSI code page, which has no
+    check marks: printing a verdict would raise UnicodeEncodeError and exit 1,
+    the same code as a failed contract. Write UTF-8 in that case."""
+    for stream in (sys.stdout, sys.stderr):
+        try:
+            "\u2713\u2717\u2192\u00b5".encode(stream.encoding or "ascii")
+        except (UnicodeEncodeError, LookupError):
+            if hasattr(stream, "reconfigure"):
+                stream.reconfigure(encoding="utf-8")
+
+
 def main(argv: list[str] | None = None) -> int:
+    _utf8_if_needed()
     parser = build_parser()
     args = parser.parse_args(argv)
     if not getattr(args, "func", None):

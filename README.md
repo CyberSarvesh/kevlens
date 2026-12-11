@@ -200,7 +200,7 @@ the captures showed, including the mistakes along the way.
   identical timestamps (`tools/check-export.py`).
 - Execution times from the trace agree with the program's own `ClockCycles()`
   measurement (314.7 vs 315.2 µs mean on C-003).
-- 119 tests, including golden tests that pin the verdicts and explanations
+- 120 tests, including golden tests that pin the verdicts and explanations
   of eleven real captures, and a CI step that checks the scenario contracts'
   exit codes on them through the command line (the stress scenario has no
   committed capture).
