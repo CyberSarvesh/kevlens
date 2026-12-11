@@ -169,8 +169,10 @@ take an arbitrary execution apart on demand (the timing diagram of one
 execution needs the CPU timeline and wait chains at that moment), and a
 second implementation in JavaScript could drift from the CLI's verdicts.
 Tests compare the API with the golden numbers. The page uses no framework
-and no build step, so `pip install .` is still all it takes; fonts come from
-Google Fonts with system fallbacks. The server binds to 127.0.0.1 only.
+and no build step, so `pip install .` is still all it takes. The Latin
+subsets of Barlow and Barlow Condensed (SIL Open Font License,
+`static/fonts/OFL.txt`) are bundled, 132 KB, so the page makes no network
+request. The server binds to 127.0.0.1 only.
 
 **Alternatives:** a JS framework with a bundler (adds a toolchain to a
 Python package); Perfetto alone (shows the trace, not why a deadline was

@@ -410,7 +410,9 @@ def diff(runs: dict, base: str, new: str, control: str | None) -> dict:
 
 STATIC = {"/": ("index.html", "text/html; charset=utf-8"),
           "/app.css": ("app.css", "text/css; charset=utf-8"),
-          "/app.js": ("app.js", "text/javascript; charset=utf-8")}
+          "/app.js": ("app.js", "text/javascript; charset=utf-8"),
+          **{f"/fonts/{fam}-{w}.woff2": (f"fonts/{fam}-{w}.woff2", "font/woff2")
+             for fam in ("Barlow", "BarlowCondensed") for w in (400, 500, 600)}}
 
 
 def make_handler(runs: dict):
@@ -438,7 +440,7 @@ def make_handler(runs: dict):
             try:
                 if u.path in STATIC:
                     name, ctype = STATIC[u.path]
-                    body = resources.files("kevlens.ui").joinpath("static", name).read_bytes()
+                    body = resources.files("kevlens.ui").joinpath("static", *name.split("/")).read_bytes()
                     return self._send(200, body, ctype)
                 if parts[:2] == ["api", "runs"]:
                     return self._json([r.info() for r in runs.values()])

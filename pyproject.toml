@@ -35,7 +35,7 @@ version = { attr = "kevlens.__version__" }
 where = ["host"]
 
 [tool.setuptools.package-data]
-"kevlens.ui" = ["static/*"]
+"kevlens.ui" = ["static/*", "static/fonts/*"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

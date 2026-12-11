@@ -1,5 +1,13 @@
 /* kevlens ui: a datasheet timing diagram for every execution.
-   Paper, ink, and one colour per kernel state. */
+   Paper, ink, and one colour per kernel state.
+   Barlow is bundled (SIL Open Font License, fonts/OFL.txt) so the page
+   needs no network. */
+@font-face { font-family: "Barlow"; font-weight: 400; font-display: swap; src: url("/fonts/Barlow-400.woff2") format("woff2"); }
+@font-face { font-family: "Barlow"; font-weight: 500; font-display: swap; src: url("/fonts/Barlow-500.woff2") format("woff2"); }
+@font-face { font-family: "Barlow"; font-weight: 600; font-display: swap; src: url("/fonts/Barlow-600.woff2") format("woff2"); }
+@font-face { font-family: "Barlow Condensed"; font-weight: 400; font-display: swap; src: url("/fonts/BarlowCondensed-400.woff2") format("woff2"); }
+@font-face { font-family: "Barlow Condensed"; font-weight: 500; font-display: swap; src: url("/fonts/BarlowCondensed-500.woff2") format("woff2"); }
+@font-face { font-family: "Barlow Condensed"; font-weight: 600; font-display: swap; src: url("/fonts/BarlowCondensed-600.woff2") format("woff2"); }
 :root {
   --paper: #EDF0F2;
   --sheet: #F8F9FA;

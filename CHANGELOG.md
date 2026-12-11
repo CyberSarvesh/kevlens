@@ -39,6 +39,7 @@ All notable changes to kevlens. The format follows
   results (C-009).
 - `kevlens ui`: a local web app over real captures with timing diagrams of
   any execution, blocking chains, a zoomable CPU timeline and run comparison.
+  Fonts are bundled; the page makes no network request.
 
 ### Changed
 - `kevlens-capture` writes the raw trace to `/dev/shmem` (the disk driver at
