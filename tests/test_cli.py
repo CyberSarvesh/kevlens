@@ -103,3 +103,9 @@ def test_output_survives_a_windows_code_page():
     assert r.returncode == 0, r.stderr.decode(errors="replace")
     assert "\u2713" in r.stdout.decode("utf-8")
 
+
+
+def test_readme_quick_start_is_the_program_make_builds():
+    root = Path(__file__).resolve().parents[1]
+    source = (root / "target/example/quickstart.c").read_text(encoding="utf-8")
+    assert f"```c\n{source}```" in (root / "README.md").read_text(encoding="utf-8")

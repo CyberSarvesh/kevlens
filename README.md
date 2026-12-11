@@ -98,29 +98,55 @@ That output is real (lightly trimmed): golden capture C-003 in
 
 ## Quick start
 
-**1. Instrument** the code you care about:
+**1. Instrument** the code you care about. This is the whole of
+[`target/example/quickstart.c`](target/example/quickstart.c):
 
 ```c
+#include <stdint.h>
+#include <time.h>
 #include <kevlens.h>
+
 #define CTRL_LOOP 1
 
-kevlens_name(CTRL_LOOP, "ctrl_loop");
-for (uint32_t i = 0;; i++) {
-    timespec_add_ns(&next, 2000000);                       /* 2 ms period */
-    clock_nanosleep(CLOCK_MONOTONIC, TIMER_ABSTIME, &next, NULL);
-    kevlens_release(CTRL_LOOP, i, &next);                  /* when it should have started */
-    kevlens_begin(CTRL_LOOP, i);
-    control_step();
-    kevlens_end(CTRL_LOOP, i);
+static volatile uint32_t sink;
+
+static void control_step(void)          /* stands in for your work */
+{
+    for (uint32_t i = 0; i < 100000; i++) {
+        sink += i;
+    }
+}
+
+int main(void)
+{
+    struct timespec next;
+    clock_gettime(CLOCK_MONOTONIC, &next);
+    kevlens_name(CTRL_LOOP, "ctrl_loop");
+
+    for (uint32_t i = 0; i < 2000; i++) {
+        next.tv_nsec += 2000000;                            /* 2 ms period */
+        if (next.tv_nsec >= 1000000000) {
+            next.tv_nsec -= 1000000000;
+            next.tv_sec++;
+        }
+        clock_nanosleep(CLOCK_MONOTONIC, TIMER_ABSTIME, &next, NULL);
+        kevlens_release(CTRL_LOOP, i, &next);               /* when it should have started */
+        kevlens_begin(CTRL_LOOP, i);
+        control_step();
+        kevlens_end(CTRL_LOOP, i);
+    }
+    return 0;
 }
 ```
 
 **2. Build** the target tools and your program with the QNX SDP
-(see [docs/SETUP_QNX.md](docs/SETUP_QNX.md) for a QEMU target):
+(see [docs/SETUP_QNX.md](docs/SETUP_QNX.md) for a QEMU target). `make` builds
+the example too:
 
 ```sh
 source ~/qnx800/qnxsdp-env.sh
 make -C target                  # or ARCH=aarch64le for a Raspberry Pi 5
+# your own program:  qcc -Vgcc_ntox86_64 -Ikevlens/target/include -o my_app my_app.c
 ```
 
 **3. Install** the analyser and write a contract:
@@ -133,9 +159,32 @@ kevlens init                    # writes kevlens.yaml; edit the limits
 **4. Capture and check** in one step, over SSH:
 
 ```sh
-kevlens run -t root@my-qnx-board --upload build/my_app -s 10 \
-    --html report.html --junit junit.xml -- ./my_app
+kevlens run -t root@my-qnx-board --upload target/build/x86_64/quickstart -s 10 \
+    --html report.html --junit junit.xml -- ./quickstart
 ```
+
+For the QEMU target of [SETUP_QNX.md](docs/SETUP_QNX.md), use
+`-t root@127.0.0.1 -p 2222 -i ~/.ssh/qnx_vm_ed25519 --known-hosts ~/qnx-images/x86_64/local/ssh-ident`.
+
+What these steps printed from a fresh clone, on that target (trimmed):
+
+```
+FAIL  ctrl_loop  500 Hz control loop
+      2,000 executions on quickstart[5173271] tid 1, period 2000 µs
+                              p50        p99        max
+      execution time      34.6 µs    94.5 µs   152.3 µs
+      start latency      768.3 µs   956.8 µs  1487.1 µs
+        to clock tick    677.0 µs   781.1 µs  1356.8 µs
+        after tick        87.5 µs   186.9 µs   334.1 µs
+      response time      804.1 µs  1011.4 µs  1563.0 µs
+    ✗ deadline 1000 µs: 1563.0 µs (limit 1000.0 µs)  24 miss(es), 0 allowed
+    ✗ max start latency: 1487.1 µs (limit 500.0 µs)
+      why:
+        24 miss(es): 24 by late timer wake-up.
+```
+
+It fails, and the report says why: the program is quick, but its timer
+expires only on the 1 ms clock tick.
 
 or capture on the target yourself (`kevlens-capture -s 10 ./my_app`) and run
 `kevlens check run.jsonl` anywhere.
@@ -200,7 +249,7 @@ the captures showed, including the mistakes along the way.
   identical timestamps (`tools/check-export.py`).
 - Execution times from the trace agree with the program's own `ClockCycles()`
   measurement (314.7 vs 315.2 µs mean on C-003).
-- 120 tests, including golden tests that pin the verdicts and explanations
+- 121 tests, including golden tests that pin the verdicts and explanations
   of eleven real captures, and a CI step that checks the scenario contracts'
   exit codes on them through the command line (the stress scenario has no
   committed capture).
