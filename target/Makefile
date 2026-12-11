@@ -28,7 +28,14 @@ OUT     := build/$(ARCH)
 SCENARIOS := 01-healthy-loop/healthy_loop 02-overload/overload 03-preemption/preemption 04-priority-inversion/prio_inversion 05-message-chain/msg_chain 06-stress/stress
 SCENARIO_BINS := $(addprefix $(OUT)/,$(notdir $(SCENARIOS)))
 
-all: $(OUT)/kevlens-export $(OUT)/kevlens-capture $(SCENARIO_BINS)
+all: $(OUT)/kevlens-export $(OUT)/kevlens-capture $(SCENARIO_BINS) $(OUT)/overhead $(OUT)/overhead-off
+
+# Cost of the kevlens.h calls (tools/overhead.sh): instrumented, and compiled out.
+$(OUT)/overhead: bench/overhead.c include/kevlens.h | $(OUT)
+	$(CC) $(CFLAGS) -o $@ $<
+
+$(OUT)/overhead-off: bench/overhead.c include/kevlens.h | $(OUT)
+	$(CC) $(CFLAGS) -DKEVLENS_DISABLE -o $@ $<
 
 $(OUT)/kevlens-capture: capture/kevlens-capture | $(OUT)
 	cp $< $@ && chmod +x $@
