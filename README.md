@@ -4,11 +4,21 @@
 
 **Unit tests check that your code is correct. kevlens checks that it is on time.**
 
-kevlens turns QNX kernel traces into automated, explainable pass/fail timing
-checks. You mark timing-critical sections in your code, write the deadlines
-down in a small YAML file, and kevlens tells you, in CI, whether every
-execution met them. When one didn't, it tells you **why**, using the
-kernel's own record of what every thread was doing.
+Real-time code fails by being late, and a late run leaves no stack trace.
+kevlens turns the QNX 8.0 kernel trace into a pass/fail timing test: you state
+the deadlines, it checks every execution in CI, and when one is missed it says
+**why**, from the kernel's own record of every thread.
+
+**Try it** on real captures, no QNX needed:
+
+```sh
+git clone https://github.com/CyberSarvesh/kevlens && cd kevlens
+pip install .
+kevlens ui
+```
+
+In the first capture a priority 30 thread misses **216 of 250** deadlines.
+The same program with priority inheritance meets all of them.
 
 <p align="center"><img src="docs/img/ui-inversion.png" width="880" alt="kevlens ui: execution #194 of high_ctrl drawn as a timing diagram. high (prio 30) is blocked 18.2 ms on a mutex held by low (prio 10), which sits ready while med (prio 20) and devb-eide (prio 21) run; the miss is attributed to priority inversion."></p>
 
@@ -16,6 +26,33 @@ kernel's own record of what every thread was doing.
 the prio 30 thread waits 18.2 ms on a mutex held by a prio 10 thread, while
 a prio 20 thread runs 11.5 ms in its place. A real QNX 8.0 trace; every
 number comes from the kernel's events.</sub>
+
+## See it
+
+`kevlens ui` opens the scenario captures in your browser.
+
+<p align="center"><img src="docs/img/ui-overview.png" width="880" alt="kevlens ui: the captures with their verdicts, the headline 'high_ctrl missed 216 of 250 deadlines', and the response time of every execution against the 7 ms deadline."></p>
+
+`kevlens ui` runs a small local web app (standard library only) over real
+traces. Pick any execution and it is drawn as a datasheet timing diagram:
+every thread involved as a signal (running, ready, blocked, asleep), the
+release, clock tick, start, end and deadline marked and dimensioned, the
+threads that ran instead shaded, and priority-inheritance boosts labelled.
+Beside it: where the time went, what it waited for (through message-passing
+chains), and the kernel's account in words. There is also a zoomable CPU
+timeline and a "Compare runs" view of `kevlens diff`. Open your own capture
+with `kevlens ui run.jsonl.gz -c kevlens.yaml`.
+
+| The same program with `PTHREAD_PRIO_INHERIT` | A message chain with a fixed-priority server |
+|---|---|
+| <img src="docs/img/ui-inheritance.png" alt="With inheritance, the holder low runs at inherited priority 30 (marked with an up arrow 30) until it unlocks, so the waiter is on time and no inversion is reported."> | <img src="docs/img/ui-chain.png" alt="client (prio 30) waits 45.7 ms for a reply from gateway, which waits for worker (prio 10), while devb-eide and a prio 20 hog run in its place: priority inversion through two hops."> |
+| The holder runs at the waiter's priority (↑30) until it unlocks: passes. | client → gateway → worker; the worker's channel keeps it at 10 while a prio 20 hog runs: 40.5 ms late. |
+
+<p align="center"><img src="docs/img/ui-compare.png" width="760" alt="Compare runs: the slower build's execution time grew 189.7 µs at the median against ±23.7 µs of measured noise, so kevlens reports a regression, while the 206 µs start-latency change is attributed to the clock-tick phase and ignored."></p>
+
+Screenshots are made from the golden captures with `tools/ui-screenshots.py`.
+
+## In CI
 
 ```
 $ kevlens check run.jsonl.gz -c kevlens.yaml
@@ -38,34 +75,6 @@ FAILED  1 of 1 section(s) failed: ctrl_loop          (exit code 1)
 
 That output is real (lightly trimmed): golden capture C-003 in
 [`tests/golden`](tests/golden), a 500 Hz loop on QNX 8.0 under QEMU/KVM.
-
-## See it
-
-```sh
-pip install .
-kevlens ui            # opens the scenario captures in your browser
-```
-
-<p align="center"><img src="docs/img/ui-overview.png" width="880" alt="kevlens ui: the captures with their verdicts, the headline 'high_ctrl missed 216 of 250 deadlines', and the response time of every execution against the 7 ms deadline."></p>
-
-`kevlens ui` runs a small local web app (standard library only) over real
-traces. Pick any execution and it is drawn as a datasheet timing diagram:
-every thread involved as a signal (running, ready, blocked, asleep), the
-release, clock tick, start, end and deadline marked and dimensioned, the
-threads that ran instead shaded, and priority-inheritance boosts labelled.
-Beside it: where the time went, what it waited for (through message-passing
-chains), and the kernel's account in words. There is also a zoomable CPU
-timeline and a "Compare runs" view of `kevlens diff`. Open your own capture
-with `kevlens ui run.jsonl.gz -c kevlens.yaml`.
-
-| The same program with `PTHREAD_PRIO_INHERIT` | A message chain with a fixed-priority server |
-|---|---|
-| <img src="docs/img/ui-inheritance.png" alt="With inheritance, the holder low runs at inherited priority 30 (marked with an up arrow 30) until it unlocks, so the waiter is on time and no inversion is reported."> | <img src="docs/img/ui-chain.png" alt="client (prio 30) waits 45.7 ms for a reply from gateway, which waits for worker (prio 10), while devb-eide and a prio 20 hog run in its place: priority inversion through two hops."> |
-| The holder runs at the waiter's priority (↑30) until it unlocks: passes. | client → gateway → worker; the worker's channel keeps it at 10 while a prio 20 hog runs: 40.5 ms late. |
-
-<p align="center"><img src="docs/img/ui-compare.png" width="760" alt="Compare runs: the slower build's execution time grew 189.7 µs at the median against ±23.7 µs of measured noise, so kevlens reports a regression, while the 206 µs start-latency change is attributed to the clock-tick phase and ignored."></p>
-
-Screenshots are made from the golden captures with `tools/ui-screenshots.py`.
 
 ## How it works
 
