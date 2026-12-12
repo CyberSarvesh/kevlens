@@ -20,10 +20,11 @@
  *         kevlens_end(CTRL_LOOP, i);
  *     }
  *
- * Section ids are small integers you choose (0 .. 2^32-1); kevlens_name()
- * gives an id a human-readable name for reports. The second argument of
- * begin/end is a sequence number that pairs a begin with its end, which keeps
- * the pairing unambiguous when sections overlap across threads.
+ * Section ids are small integers you choose (0 .. 1023 if you use
+ * kevlens_release()); kevlens_name() gives an id a human-readable name for
+ * reports. The second argument of begin/end is a sequence number that pairs a
+ * begin with its end. If several threads run the same section id, their
+ * sequence numbers must not collide (or give each thread its own id).
  *
  * kevlens_release() records when execution `seq` was *meant* to start (a
  * CLOCK_MONOTONIC time, usually the absolute wake-up time you slept until).
@@ -71,7 +72,8 @@
                                                        lateness ns (signed) */
 
 /* kevlens_release() packs id and sequence into one word: ids up to 1023,
- * sequence numbers compared modulo 2^22. */
+ * sequence numbers compared modulo 2^22. A larger id records no release: it
+ * would be read back as another section's. */
 #define KEVLENS_RELEASE_SEQ_BITS 22u
 #define KEVLENS_RELEASE_SEQ_MASK ((1u << KEVLENS_RELEASE_SEQ_BITS) - 1u)
 
@@ -114,7 +116,8 @@ static inline void kevlens_mark(uint32_t id, uint32_t value)
 static inline void kevlens_release(uint32_t id, uint32_t seq, const struct timespec *release)
 {
     struct timespec now;
-    if (clock_gettime(CLOCK_MONOTONIC, &now) != 0) {
+    if (id >= (1u << (32u - KEVLENS_RELEASE_SEQ_BITS))
+        || clock_gettime(CLOCK_MONOTONIC, &now) != 0) {
         return;
     }
     int64_t late = (int64_t)(now.tv_sec - release->tv_sec) * 1000000000LL
