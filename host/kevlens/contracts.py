@@ -32,6 +32,7 @@ them, otherwise from the ``period_us`` grid.
 """
 from __future__ import annotations
 
+import math
 import re
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -97,6 +98,8 @@ class Contracts:
 def _num(v, where: str, key: str, integer: bool = False) -> float:
     if isinstance(v, bool) or not isinstance(v, (int, float)):
         raise ContractError(f"{where}: {key} must be a number, got {v!r}")
+    if not math.isfinite(v):
+        raise ContractError(f"{where}: {key} must be a finite number, got {v!r}")
     if v < 0:
         raise ContractError(f"{where}: {key} must not be negative")
     if integer and int(v) != v:
@@ -158,12 +161,31 @@ def parse(data, path: str = "<contracts>") -> Contracts:
     return Contracts(path, out, pi_max)
 
 
+class _NoDuplicates(yaml.SafeLoader):
+    """YAML keeps only the last of two equal keys, which would silently drop
+    limits from a section listed twice."""
+
+
+def _mapping(loader, node, deep=False):
+    seen = set()
+    for key_node, _ in node.value:
+        key = loader.construct_object(key_node, deep=deep)
+        if key in seen:
+            raise yaml.constructor.ConstructorError(
+                None, None, f"{key!r} appears twice", key_node.start_mark)
+        seen.add(key)
+    return yaml.SafeLoader.construct_mapping(loader, node, deep)
+
+
+_NoDuplicates.add_constructor(yaml.resolver.BaseResolver.DEFAULT_MAPPING_TAG, _mapping)
+
+
 def load(path: str | Path) -> Contracts:
     p = Path(path)
     if not p.exists():
         raise ContractError(f"{p}: no such contract file", "create one with: kevlens init")
     try:
-        data = yaml.safe_load(p.read_text(encoding="utf-8"))
+        data = yaml.load(p.read_text(encoding="utf-8"), Loader=_NoDuplicates)  # a SafeLoader
     except yaml.YAMLError as e:
         raise ContractError(f"{p}: not valid YAML: {e}") from None
     return parse(data, str(p))
