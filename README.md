@@ -9,6 +9,21 @@ kevlens turns the QNX 8.0 kernel trace into a pass/fail timing test: you state
 the deadlines, it checks every execution in CI, and when one is missed it says
 **why**, from the kernel's own record of every thread.
 
+**Who it helps.** Teams whose control loops must be on time: robot arms,
+vehicle controllers, medical devices. A late run there is a safety problem,
+not a slow page, and it leaves no stack trace. **Why QNX.** The instrumented
+QNX 8.0 kernel records every thread state change, mutex wait and message, so
+kevlens can say *which* thread held up a deadline. Other systems give you a
+number; this gives you the cause.
+
+| | |
+|---|---|
+| **Tested on** | QNX SDP 8.0 (Build 141), QNX 8.0.0 under QEMU x86_64 (2 CPUs) |
+| **Toolchain** | `qcc` with GCC 12.2.0 (`gcc_ntox86_64`); also cross-compiles for `aarch64le` (not yet run on ARM hardware) |
+| **QNX parts used** | instrumented kernel `procnto-smp-instr`, `tracelogger`, `libtraceparser`, user trace events, `TIMER_TOLERANCE` timers, pulses, `PTHREAD_PRIO_INHERIT` |
+| **Evidence** | [docs/QNX_EVIDENCE.md](docs/QNX_EVIDENCE.md) lists each use with the capture that shows it |
+| **Licence** | MIT |
+
 **Try it** on real captures, no QNX needed:
 
 ```sh
