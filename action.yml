@@ -1,0 +1,71 @@
+name: kevlens timing check
+description: >-
+  Check a QNX 8.0 trace against timing contracts. Fails the job when a
+  deadline was missed, explains why, and uploads HTML and JUnit reports.
+author: kevlens
+branding:
+  icon: clock
+  color: blue
+
+inputs:
+  trace:
+    description: Trace exported by kevlens-export (.jsonl or .jsonl.gz), relative to the workspace.
+    required: true
+  contracts:
+    description: Contract file.
+    default: kevlens.yaml
+  report-name:
+    description: Name of the uploaded artifact.
+    default: kevlens-report
+  upload:
+    description: Upload the HTML, JUnit and JSON reports as an artifact ("true" or "false").
+    default: "true"
+
+outputs:
+  exit-code:
+    description: "kevlens exit code: 0 pass, 1 contract failed, 2 usage error, 3 trace unusable."
+    value: ${{ steps.check.outputs.exit-code }}
+
+runs:
+  using: composite
+  steps:
+    - name: Install kevlens
+      shell: bash
+      env:
+        ACTION_PATH: ${{ github.action_path }}
+      run: python3 -m pip install --quiet "$ACTION_PATH"
+
+    - name: Check the trace
+      id: check
+      shell: bash
+      env:
+        TRACE: ${{ inputs.trace }}
+        CONTRACTS: ${{ inputs.contracts }}
+      run: |
+        mkdir -p kevlens-report
+        set +e
+        kevlens check "$TRACE" -c "$CONTRACTS" \
+          --html kevlens-report/report.html \
+          --junit kevlens-report/junit.xml \
+          --json kevlens-report/result.json
+        code=$?
+        echo "exit-code=$code" >> "$GITHUB_OUTPUT"
+        exit 0
+
+    - name: Upload reports
+      if: ${{ inputs.upload == 'true' }}
+      uses: actions/upload-artifact@v4
+      with:
+        name: ${{ inputs.report-name }}
+        path: kevlens-report/
+        if-no-files-found: ignore
+
+    - name: Fail if the contract failed
+      shell: bash
+      env:
+        CODE: ${{ steps.check.outputs.exit-code }}
+      run: |
+        if [ "$CODE" != "0" ]; then
+          echo "::error::kevlens exit code $CODE (1 = a timing contract failed, 3 = unusable trace)"
+          exit "$CODE"
+        fi

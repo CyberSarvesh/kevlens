@@ -205,6 +205,22 @@ shows the QNX 8.0 fix.
 or capture on the target yourself (`kevlens-capture -s 10 ./my_app`) and run
 `kevlens check run.jsonl` anywhere.
 
+## In GitHub Actions
+
+Commit a trace (or fetch one from your test target) and add one step. It
+installs kevlens, fails the job when a contract fails, and uploads the HTML,
+JUnit and JSON reports as an artifact:
+
+```yaml
+- uses: CyberSarvesh/kevlens@main
+  with:
+    trace: captures/run.jsonl.gz
+    contracts: kevlens.yaml
+```
+
+Linux runners. This repository's own CI uses it on a golden capture, passing
+and failing.
+
 ## Commands
 
 | Command | Purpose |

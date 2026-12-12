@@ -49,6 +49,31 @@ jobs:
           if [ $ok != 1 ]; then cat ui.log; exit 1; fi
           python -c 'import json; n = len(json.load(open("runs.json"))); print(n, "captures served"); assert n == 10'
 
+  # The composite action in action.yml, used the way another QNX project would.
+  action:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: passing trace
+        uses: ./
+        with:
+          trace: tests/golden/c004-prio-inversion-inherit.jsonl.gz
+          contracts: scenarios/04-priority-inversion/kevlens.yaml
+          report-name: kevlens-report-pass
+      - name: failing trace (the step must fail)
+        id: bad
+        uses: ./
+        continue-on-error: true
+        with:
+          trace: tests/golden/c004-prio-inversion-none.jsonl.gz
+          contracts: scenarios/04-priority-inversion/kevlens.yaml
+          report-name: kevlens-report-fail
+      - name: the failing trace failed the step with kevlens exit code 1
+        env:
+          OUTCOME: ${{ steps.bad.outcome }}
+          CODE: ${{ steps.bad.outputs.exit-code }}
+        run: test "$OUTCOME" = failure && test "$CODE" = 1
+
   # Runs kevlens the way a project's CI would, on the real QNX 8.0 capture in
   # tests/golden. The healthy loop misses its 1 ms deadline 8 times under
   # QEMU, so the expected exit code is 1 (contract failed), not 0.
