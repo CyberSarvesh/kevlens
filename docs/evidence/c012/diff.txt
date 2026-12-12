@@ -1,0 +1,49 @@
+kevlens diff  (regression: > 10%, > 50 µs and > 2× noise worse)
+  base  docs/evidence/c012/before.jsonl.gz  (deadline-qemu, 6.000 s)
+  new   docs/evidence/c012/after.jsonl.gz  (deadline-qemu, 5.999 s)
+  ctrl  docs/evidence/c012/before-control.jsonl.gz  (base build again; base-vs-control spread counts as noise)
+
+BETTER  high_ctrl
+                                  base         new          change      noise
+      execution time  p50      6952 µs     2717 µs   -4234 µs -61%  ±855.9 µs
+      execution time  p99      8546 µs     3797 µs   -4749 µs -56%  ±41.65 ms
+      start latency   p50     295.3 µs    424.3 µs  +129.1 µs +44%  ±416.3 µs
+      start latency   p99     38.29 ms    566.6 µs  -37.72 ms -99%  ±39.87 ms
+        to clock tick p50     268.0 µs    396.9 µs  +128.9 µs +48%  ±414.1 µs
+        to clock tick p99     26.27 ms    482.8 µs  -25.79 ms -98%  ±30.91 ms
+        after tick    p50      27.4 µs     26.7 µs    -0.7 µs  -3%    ±2.1 µs
+        after tick    p99     14.06 ms    173.3 µs  -13.89 ms -99%  ±14.14 ms
+      response time   p50      7277 µs     3148 µs   -4129 µs -57%   ±1245 µs
+      response time   p99     48.29 ms     4236 µs  -44.05 ms -91%  ±41.56 ms
+    · waiting for the clock tick changed by 128.9 µs at the median: the releases fall at a different point of the timer tick in the two runs. That is timer resolution, not a regression, so start latency and response time are compared after the tick.
+    · deadline misses 188 → 0 (the control run of the base build had 243)
+
+WORSE  med_hog
+                                  base         new          change      noise
+      execution time  p50      4454 µs     5554 µs   +1100 µs +25%  ±966.9 µs
+      execution time  p99      7266 µs     7244 µs   -22.1 µs  -0%  ±19.69 ms
+      start latency   p50     782.5 µs     2700 µs   +1917 µs +245%  ±559.3 µs
+      start latency   p99     14.92 ms    12.87 ms   -2048 µs -14%  ±15.40 ms
+        to clock tick p50     761.3 µs    898.5 µs  +137.1 µs +18%  ±572.3 µs
+        to clock tick p99     800.3 µs     1074 µs  +274.0 µs +34%  ±434.5 µs
+        after tick    p50      21.2 µs     1799 µs   +1778 µs +8388%   ±11.9 µs
+        after tick    p99      97.9 µs     2888 µs   +2790 µs +2849%  ±137.9 µs
+      response time   p50      5249 µs     8231 µs   +2982 µs +57%  ±414.8 µs
+      response time   p99     24.92 ms    22.87 ms   -2049 µs  -8%  ±20.10 ms
+    ✗   after tick p50 21.2 µs → 1799 µs (+1778 µs, +8388%)
+    ✗   after tick p99 97.9 µs → 2888 µs (+2790 µs, +2849%)
+    · waiting for the clock tick changed by 137.1 µs at the median: the releases fall at a different point of the timer tick in the two runs. That is timer resolution, not a regression, so start latency and response time are compared after the tick.
+    · the thread runs later after the clock tick (p50 +1778 µs): look at interrupt handling and interference, not the code
+
+SAME   low_logger
+                                  base         new          change      noise
+      execution time  p50      7858 µs     9333 µs   +1475 µs +19%  ±943.7 µs
+      execution time  p99      9543 µs    17.47 ms   +7928 µs +83%  ±42.76 ms
+      start latency   p50     380.8 µs    530.8 µs  +150.0 µs +39%   ±1802 µs
+      start latency   p99     57.50 ms    51.97 ms   -5537 µs -10%  ±59.19 ms
+      response time   p50      8318 µs    10.07 ms   +1753 µs +21%   ±2562 µs
+      response time   p99     67.50 ms    61.97 ms   -5537 µs  -8%  ±59.84 ms
+
+· priority inversions 240 → 0 (1179.69 ms → 0.0 µs in total)
+
+REGRESSED  med_hog

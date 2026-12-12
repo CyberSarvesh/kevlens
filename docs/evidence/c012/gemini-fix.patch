@@ -1,0 +1,11 @@
+--- a/prio_inversion.c
++++ b/prio_inversion.c
+@@ -93,7 +93,7 @@ static void *med_thread(void *arg)
+ 
+ int main(int argc, char **argv)
+ {
+-    int protocol = PTHREAD_PRIO_NONE;
++    int protocol = PTHREAD_PRIO_INHERIT;
+     int opt;
+     while ((opt = getopt(argc, argv, "m:n:")) != -1) {
+         switch (opt) {

@@ -379,3 +379,12 @@ we have not found why captures driven over `kevlens run` are different
 (uploading files first made no difference). The interleaved A/B through
 `kevlens run` is what the default change rests on. `-k 128` is about 2 MB of
 kernel memory per CPU; pass smaller values with `-t` on a small target.
+
+## Captures C-012 · before and after a model's patch (2026-12-12)
+- **Files:** [`docs/evidence/c012/`](evidence/c012/README.md) holds the traces,
+  the reports, `gemini-4-hydrogen`'s unedited answer and the caveats.
+- **Verdicts:** 10 runs of the original all exit 1, 10 runs of the patched
+  build all exit 0, no dropped events (new default buffers, C-011).
+- **`kevlens diff`:** `high_ctrl` BETTER (misses 188 → 0, inversions 240 → 0);
+  `med_hog` WORSE, so the command exits 1. Expected: priority inheritance
+  makes `med` wait.

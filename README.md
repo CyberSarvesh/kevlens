@@ -243,6 +243,10 @@ shows up as a failing check.
   been run against the live API (`gemini-4-hydrogen`, 2026-12-12); the
   Anthropic path has not.
 
+**It has been tried for real:** [docs/evidence/c012](docs/evidence/c012/README.md)
+has a failing trace, the patch Gemini proposed, the passing trace after it,
+and what that evidence does not show.
+
 ## Use it from a coding agent (MCP)
 
 `kevlens mcp` is an MCP server over stdio with three read-only tools:

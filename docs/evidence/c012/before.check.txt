@@ -1,0 +1,53 @@
+kevlens 0.1.0  docs/evidence/c012/before.jsonl.gz
+  QNX 8.0.0 on deadline-qemu (x86pc, 2 CPU) · 6.000 s · 44,898 events
+  contracts: scenarios/04-priority-inversion/kevlens.yaml
+
+FAIL  no priority inversion over 1000 µs: worst 52.04 ms
+      239 inversion(s) over 1000 µs; worst: prio_orig[26034199] high at 1.8228 s waited 57459 µs for mutex 0x494cf84050 (protocol none) held by prio_orig[26034199] low (prio 10); it ran 3140 µs, was ready but preempted 54319 µs. PRIORITY INVERSION: prio_orig[26034199] med (prio 20) ran 35467 µs, devb-eide[65544] eide_driver_thread (prio 21) ran 16226 µs while a prio 30 thread waited
+
+FAIL  high_ctrl  prio 30, needs the mutex shared with low_logger
+      250 executions on prio_orig[26034199] high
+                              p50        p99        max
+      execution time    6951.9 µs  8545.7 µs   57.69 ms
+      start latency      295.3 µs   38.29 ms   48.07 ms
+        to clock tick    268.0 µs   26.27 ms   41.28 ms
+        after tick        27.4 µs   14.06 ms   14.41 ms
+      response time     7276.6 µs   48.29 ms   58.06 ms
+      period             10.00 ms   10.17 ms   57.69 ms
+    ✓ executions observed: 250 (need ≥ 100)
+    ✗ deadline 7000 µs: 58.06 ms (limit 7000.0 µs)  188 miss(es), 0 allowed
+      worst response times:
+        #78     at   1.8228 s    58.06 ms  (started 374.1 µs late, ran 57.69 ms) MISS
+        #88     at   1.9226 s    50.32 ms  (started 250.8 µs late, ran 50.07 ms) MISS
+        #79     at   1.8804 s    48.29 ms  (started 48.07 ms late, ran 218.8 µs) MISS
+        #89     at   1.9727 s    40.51 ms  (started 40.33 ms late, ran 174.7 µs) MISS
+        #80     at   1.8807 s    38.52 ms  (started 38.29 ms late, ran 229.4 µs) MISS
+      why:
+        188 miss(es): 188 by priority inversion.
+        #78 (58062 µs): still asleep 358 µs after its release (272 µs of it until the clock tick that woke it); ready but not running 13 µs while procnto-smp-instr[1] clock_cpu_0 (prio 254) ran 8 µs, prio_orig[26034199] low (prio 10) ran 4 µs; a CPU was idle for 4 µs of that; blocked 57459 µs in MUTEX; ran 233 µs. Main cause: priority inversion. It waited 57459 µs for mutex 0x494cf84050 (protocol none) held by prio_orig[26034199] low (prio 10); it ran 3140 µs, was ready but preempted 54319 µs. PRIORITY INVERSION: prio_orig[26034199] med (prio 20) ran 35467 µs, devb-eide[65544] eide_driver_thread (prio 21) ran 16226 µs while a prio 30 thread waited.
+        #88 (50319 µs): still asleep 238 µs after its release (230 µs of it until the clock tick that woke it); ready but not running 8 µs while procnto-smp-instr[1] clock_cpu_0 (prio 254) ran 7 µs, prio_orig[26034199] low (prio 10) ran 1 µs; a CPU was idle for 1 µs of that; blocked 49871 µs in MUTEX; ran 203 µs. Main cause: priority inversion. It waited 49871 µs for mutex 0x494cf84050 (protocol none) held by prio_orig[26034199] low (prio 10); it ran 1731 µs, was ready but preempted 48140 µs. PRIORITY INVERSION: prio_orig[26034199] med (prio 20) ran 26891 µs, devb-eide[65544] eide_driver_thread (prio 21) ran 16140 µs while a prio 30 thread waited.
+        #79 (48288 µs): ready but not running 4 µs while prio_orig[26034199] low (prio 10) ran 4 µs; a CPU was idle for 4 µs of that; blocked 47841 µs in MUTEX; ran 443 µs. Main cause: priority inversion. It waited 47841 µs for mutex 0x494cf84050 (protocol none) held by prio_orig[26034199] low (prio 10); it ran 3140 µs, was ready but preempted 54319 µs. PRIORITY INVERSION: prio_orig[26034199] med (prio 20) ran 35467 µs, devb-eide[65544] eide_driver_thread (prio 21) ran 16226 µs while a prio 30 thread waited.
+        #89 (40506 µs): ready but not running 1 µs while prio_orig[26034199] low (prio 10) ran 1 µs; a CPU was idle for 1 µs of that; blocked 40128 µs in MUTEX; ran 377 µs. Main cause: priority inversion. It waited 40128 µs for mutex 0x494cf84050 (protocol none) held by prio_orig[26034199] low (prio 10); it ran 1731 µs, was ready but preempted 48140 µs. PRIORITY INVERSION: prio_orig[26034199] med (prio 20) ran 26891 µs, devb-eide[65544] eide_driver_thread (prio 21) ran 16140 µs while a prio 30 thread waited.
+        #80 (38519 µs): ready but not running 4 µs while prio_orig[26034199] low (prio 10) ran 4 µs; a CPU was idle for 4 µs of that; blocked 37841 µs in MUTEX; ran 673 µs. Main cause: priority inversion. It waited 37841 µs for mutex 0x494cf84050 (protocol none) held by prio_orig[26034199] low (prio 10); it ran 3140 µs, was ready but preempted 54319 µs. PRIORITY INVERSION: prio_orig[26034199] med (prio 20) ran 35467 µs, devb-eide[65544] eide_driver_thread (prio 21) ran 16226 µs while a prio 30 thread waited.
+
+INFO  med_hog
+      250 executions on prio_orig[26034199] med
+                              p50        p99        max
+      execution time    4454.2 µs  7265.8 µs   26.73 ms
+      start latency      782.5 µs   14.92 ms   17.65 ms
+        to clock tick    761.3 µs   800.3 µs   843.7 µs
+        after tick        21.2 µs    97.9 µs   383.5 µs
+      response time     5248.9 µs   24.92 ms   27.65 ms
+      period            9999.8 µs   10.42 ms   26.73 ms
+
+INFO  low_logger
+      250 executions on prio_orig[26034199] low
+                              p50        p99        max
+      execution time    7858.3 µs  9543.4 µs   59.78 ms
+      start latency      380.8 µs   57.50 ms   66.89 ms
+        to clock tick    331.8 µs   444.6 µs   473.7 µs
+        after tick        43.1 µs   159.6 µs   164.7 µs
+      response time     8318.0 µs   67.50 ms   72.21 ms
+      period            9996.8 µs   10.19 ms   59.90 ms
+
+FAILED  1 of 1 section(s) failed: high_ctrl; no priority inversion over 1000 µs

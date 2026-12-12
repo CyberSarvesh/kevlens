@@ -1,0 +1,37 @@
+kevlens 0.1.0  docs/evidence/c012/after.jsonl.gz
+  QNX 8.0.0 on deadline-qemu (x86pc, 2 CPU) · 5.999 s · 41,668 events
+  contracts: scenarios/04-priority-inversion/kevlens.yaml
+
+PASS  no priority inversion over 1000 µs: worst 0.0 µs
+
+PASS  high_ctrl  prio 30, needs the mutex shared with low_logger
+      250 executions on prio_fixed[26296343] high
+                              p50        p99        max
+      execution time    2717.5 µs  3797.0 µs  4026.9 µs
+      start latency      424.3 µs   566.6 µs   619.7 µs
+        to clock tick    396.9 µs   482.8 µs   501.1 µs
+        after tick        26.7 µs   173.3 µs   342.4 µs
+      response time     3147.9 µs  4235.8 µs  4510.6 µs
+      period             10.00 ms   10.13 ms   10.18 ms
+    ✓ executions observed: 250 (need ≥ 100)
+    ✓ deadline 7000 µs: 4510.6 µs (limit 7000.0 µs)  0 miss(es), 0 allowed
+
+INFO  med_hog
+      250 executions on prio_fixed[26296343] med
+                              p50        p99        max
+      execution time    5553.7 µs  7243.7 µs   28.71 ms
+      start latency     2699.7 µs   12.87 ms   21.39 ms
+        to clock tick    898.5 µs  1074.4 µs  1166.1 µs
+        after tick      1799.0 µs  2887.8 µs  3146.8 µs
+      response time     8231.0 µs   22.87 ms   31.39 ms
+      period             10.00 ms   12.49 ms   28.71 ms
+
+INFO  low_logger
+      250 executions on prio_fixed[26296343] low
+                              p50        p99        max
+      execution time    9333.4 µs   17.47 ms   67.58 ms
+      start latency      530.8 µs   51.97 ms   58.13 ms
+      response time      10.07 ms   61.97 ms   68.04 ms
+      period            9987.0 µs   17.47 ms   67.67 ms
+
+PASSED  1 section(s) met their timing contracts
