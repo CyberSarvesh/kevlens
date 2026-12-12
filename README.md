@@ -205,6 +205,32 @@ shows the QNX 8.0 fix.
 or capture on the target yourself (`kevlens-capture -s 10 ./my_app`) and run
 `kevlens check run.jsonl` anywhere.
 
+## Ask a model for a fix (optional)
+
+```bash
+pip install 'kevlens[ai]'
+kevlens fix run.jsonl.gz -c kevlens.yaml --source my_loop.c
+```
+
+`kevlens fix` builds a prompt from the failing sections' evidence (the same
+facts `check` prints: what blocked the thread, who held the mutex, which timer
+woke it late) plus the one source file, asks a model for a diagnosis and a
+patch, and writes `kevlens-fix.md` and `kevlens-fix.patch`. It never applies
+the patch. The model proposes; the contract decides: rebuild, rerun on the
+target and `kevlens check` to find out whether it worked, and a wrong patch
+shows up as a failing check.
+
+- **What leaves your machine:** the evidence excerpt (about 14 KB for the
+  priority-inversion capture) and the source file go to the model provider.
+  `--prompt-only` prints exactly that text and calls nothing, so you can use
+  any model you like.
+- **Credentials:** `ANTHROPIC_API_KEY` or an `ant auth login` sign-in. With
+  none, it says so and exits 2. The model is `$KEVLENS_MODEL`, default
+  `claude-opus-5-5`.
+- **Optional:** `pip install .`, `check`, `ui` and the tests need no network and
+  no key. The tests for `fix` mock the model; this repository records no real
+  model output.
+
 ## Use it from a coding agent (MCP)
 
 `kevlens mcp` is an MCP server over stdio with three read-only tools:

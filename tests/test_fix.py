@@ -1,0 +1,99 @@
+"""kevlens fix: prompt building, reply parsing and the no-key path.
+
+The model call is mocked: no network, no key. What a real model says is
+recorded separately, only from real runs.
+"""
+import json
+from pathlib import Path
+
+import pytest
+
+from kevlens import fix as fx
+from kevlens.analysis import analyze
+from kevlens.cli import main
+from kevlens.contracts import load as load_contracts
+from kevlens.report_machine import to_dict
+from kevlens.trace import load
+
+ROOT = Path(__file__).resolve().parent.parent
+NONE = ROOT / "tests" / "golden" / "c004-prio-inversion-none.jsonl.gz"
+INHERIT = ROOT / "tests" / "golden" / "c004-prio-inversion-inherit.jsonl.gz"
+CONTRACT = ROOT / "scenarios" / "04-priority-inversion" / "kevlens.yaml"
+SOURCE = ROOT / "scenarios" / "04-priority-inversion" / "prio_inversion.c"
+
+
+def _result(trace):
+    return to_dict(analyze(load(str(trace)), load_contracts(str(CONTRACT))), worst=3)
+
+
+def test_evidence_keeps_only_failing_sections_and_the_cause():
+    ev = fx.failing_evidence(_result(NONE))
+    assert ev["passed"] is False and ev["sections"]
+    assert all(s["status"] != "pass" for s in ev["sections"])
+    assert ev["priority_inversion"]
+    assert len(json.dumps(ev)) < 40_000
+
+
+def test_prompt_contains_evidence_and_source_and_nothing_else_of_ours():
+    ev = fx.failing_evidence(_result(NONE))
+    p = fx.build_prompt(ev, "prio_inversion.c", "int main(void){return 0;}")
+    assert "priority_inversion" in p and "int main(void)" in p
+    assert "prio_inversion.c" in p
+
+
+def test_split_reply_extracts_the_diff():
+    reply = "The mutex has no protocol.\n```diff\n--- a/x.c\n+++ b/x.c\n@@ -1 +1 @@\n-a\n+b\n```\nDone."
+    diag, patch = fx.split_reply(reply)
+    assert "no protocol" in diag and "Done." in diag and "```" not in diag
+    assert patch.startswith("--- a/x.c") and patch.endswith("\n")
+    assert fx.split_reply("No change needed.") == ("No change needed.", None)
+
+
+def test_prompt_only_prints_and_calls_no_model(monkeypatch, capsys):
+    monkeypatch.setattr(fx, "call_model", lambda *a, **k: pytest.fail("model called"))
+    rc = main(["fix", str(NONE), "-c", str(CONTRACT), "--source", str(SOURCE), "--prompt-only"])
+    out = capsys.readouterr().out
+    assert rc == 0 and "priority_inversion" in out and "pthread" in out
+
+
+def test_no_credentials_is_a_clean_usage_error(monkeypatch, capsys, tmp_path):
+    monkeypatch.delenv("ANTHROPIC_API_KEY", raising=False)
+    monkeypatch.delenv("ANTHROPIC_AUTH_TOKEN", raising=False)
+    monkeypatch.setattr(fx, "has_credentials", lambda: False)
+    monkeypatch.setattr(fx, "call_model", lambda *a, **k: pytest.fail("model called"))
+    rc = main(["fix", str(NONE), "-c", str(CONTRACT), "--source", str(SOURCE), "--out", str(tmp_path)])
+    err = capsys.readouterr().err
+    assert rc == 2 and "no model credentials" in err and "--prompt-only" in err
+    assert not (tmp_path / "kevlens-fix.patch").exists()
+
+
+def test_passing_trace_has_nothing_to_fix(monkeypatch, capsys):
+    monkeypatch.setattr(fx, "call_model", lambda *a, **k: pytest.fail("model called"))
+    rc = main(["fix", str(INHERIT), "-c", str(CONTRACT), "--source", str(SOURCE)])
+    assert rc == 0 and "nothing to fix" in capsys.readouterr().out
+
+
+def test_mocked_model_writes_patch_and_diagnosis_but_applies_nothing(monkeypatch, capsys, tmp_path):
+    seen = {}
+
+    def fake(prompt, model):
+        seen["prompt"], seen["model"] = prompt, model
+        return "Cause: no priority inheritance.\n```diff\n--- a/prio_inversion.c\n+++ b/prio_inversion.c\n@@ -1 +1 @@\n-x\n+y\n```"
+
+    before = SOURCE.read_text()
+    monkeypatch.setattr(fx, "has_credentials", lambda: True)
+    monkeypatch.setattr(fx, "call_model", fake)
+    monkeypatch.setenv("KEVLENS_MODEL", "some-model")
+    rc = main(["fix", str(NONE), "-c", str(CONTRACT), "--source", str(SOURCE), "--out", str(tmp_path)])
+    assert rc == 0
+    assert seen["model"] == "some-model" and "priority_inversion" in seen["prompt"]
+    assert (tmp_path / "kevlens-fix.patch").read_text().startswith("--- a/prio_inversion.c")
+    assert "priority inheritance" in (tmp_path / "kevlens-fix.md").read_text()
+    assert SOURCE.read_text() == before
+
+
+def test_help_documents_what_is_sent(capsys):
+    with pytest.raises(SystemExit):
+        main(["fix", "--help"])
+    out = " ".join(capsys.readouterr().out.split())
+    assert "sent to the model provider" in out and "--prompt-only" in out

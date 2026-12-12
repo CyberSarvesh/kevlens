@@ -117,6 +117,23 @@ def build_parser() -> argparse.ArgumentParser:
     ui.add_argument("--no-open", action="store_true", help="do not open a browser")
     ui.set_defaults(func=cmd_ui)
 
+    fix = sub.add_parser(
+        "fix", help="ask a model for a patch for a failing trace (optional; sends the evidence and source to the provider)",
+        description="Build a prompt from the failing sections' evidence and one source file, ask a model for a "
+                    "diagnosis and a patch, and write them next to each other. The patch is never applied. "
+                    "The evidence and the source file are sent to the model provider; use --prompt-only to see "
+                    "exactly what, and to use any other model.")
+    fix.add_argument("trace", help="kevlens-export output (.jsonl or .jsonl.gz)")
+    fix.add_argument("-c", "--contracts", metavar="YAML", help="contract file (default: ./kevlens.yaml)")
+    fix.add_argument("--source", required=True, metavar="FILE.c", help="the source file to patch")
+    fix.add_argument("--section", metavar="NAME", help="only this section (default: every failing one)")
+    fix.add_argument("--out", default=".", metavar="DIR", help="where to write kevlens-fix.md and kevlens-fix.patch")
+    fix.add_argument("--prompt-only", action="store_true", help="print the prompt and exit; call no model")
+    fix.add_argument("--model", default=None, metavar="ID",
+                     help="model id (default: $KEVLENS_MODEL, else claude-opus-5-5)")
+    fix.add_argument("--allow-drops", action="store_true")
+    fix.set_defaults(func=cmd_fix)
+
     mcp = sub.add_parser("mcp", help="serve check, explain and diff to a coding agent over MCP (stdio)")
     mcp.set_defaults(func=cmd_mcp)
 
@@ -295,6 +312,50 @@ def cmd_ui(args) -> int:
         raise KevlensError("no traces to open: the golden captures were not found here or in any folder above",
                            "pass a trace, or run `kevlens ui` inside a clone of the kevlens repository")
     return serve(runs, port=args.port, open_browser=not args.no_open)
+
+
+def cmd_fix(args) -> int:
+    import os
+    from pathlib import Path
+
+    from . import fix as fx
+    from .report_machine import to_dict
+
+    rr = run_analysis(args)
+    if not rr.trace_ok:
+        from .report_text import render as render_check
+        render_check(rr, sys.stdout, color=False)
+        return EXIT_TRACE
+    evidence = fx.failing_evidence(to_dict(rr, worst=3), args.section)
+    if not evidence["sections"] and not evidence["trace_checks"]:
+        print("kevlens: nothing to fix: every section passed" if not args.section
+              else f"kevlens: nothing to fix: no section named {args.section!r} failed")
+        return EXIT_PASS
+    name, source = fx.read_source(args.source)
+    prompt = fx.build_prompt(evidence, name, source)
+    if args.prompt_only:
+        print(fx.SYSTEM + "\n\n" + prompt)
+        return EXIT_PASS
+    if not fx.has_credentials():
+        raise KevlensError("no model credentials found: kevlens fix called no model",
+                           "set ANTHROPIC_API_KEY (or run `ant auth login`), or use --prompt-only")
+    model = args.model or os.environ.get("KEVLENS_MODEL") or fx.DEFAULT_MODEL
+    reply = fx.call_model(prompt, model)
+    diagnosis, patch = fx.split_reply(reply)
+    out = Path(args.out)
+    out.mkdir(parents=True, exist_ok=True)
+    (out / "kevlens-fix.md").write_text(
+        f"# kevlens fix\n\nModel: {model}. Evidence: {args.trace}. Source: {args.source}.\n"
+        "The model proposes; the contract decides. Rebuild, rerun and `kevlens check` to find out.\n\n"
+        + diagnosis + "\n", encoding="utf-8")
+    print(diagnosis)
+    if patch is None:
+        print("\nkevlens: the model gave no patch (see kevlens-fix.md)")
+        return EXIT_FAIL
+    (out / "kevlens-fix.patch").write_text(patch, encoding="utf-8")
+    print(f"\nWrote {out / 'kevlens-fix.md'} and {out / 'kevlens-fix.patch'}. Nothing was applied.")
+    print(f"Try it: git apply --check {out / 'kevlens-fix.patch'}")
+    return EXIT_PASS
 
 
 def cmd_mcp(args) -> int:

@@ -7,6 +7,14 @@ All notable changes to kevlens. The format follows
 ## [Unreleased]
 
 ### Added
+- `kevlens fix` (optional, `kevlens[ai]`): builds a prompt from the failing
+  sections' evidence and one source file, writes a diagnosis and a patch,
+  never applies it. `--prompt-only` shows what would be sent. Tested with a
+  mocked model only.
+- `kevlens mcp` (optional, `kevlens[mcp]`): MCP server over stdio with `check`,
+  `explain` and `diff`, tested with the official MCP client.
+- `action.yml`: a composite GitHub Action that checks a trace and uploads the
+  HTML, JUnit and JSON reports; used in this repository's own CI.
 - `kevlens.h`: header-only instrumentation library using QNX user trace events.
 - `kevlens-export`: on-target `.kev` to JSON Lines exporter built on libtraceparser
   (schema `kevlens.events/1`).
