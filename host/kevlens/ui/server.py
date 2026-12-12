@@ -402,8 +402,12 @@ def timeline(run: Run, t0: float, t1: float, px: int) -> dict:
 
 def diff(runs: dict, base: str, new: str, control: str | None) -> dict:
     from ..diff import compare, to_dict as diff_dict
-    c = runs[control].result() if control else None
-    return diff_dict(compare(runs[base].result(), runs[new].result(), control=c))
+    ids = [base, new] + ([control] if control else [])
+    results = [runs[i].result() for i in ids]
+    for i, rr in zip(ids, results):
+        if not rr.trace_ok:  # same refusal as `kevlens diff`
+            raise KevlensError(f"{i} is unusable (dropped events or no data); nothing compared")
+    return diff_dict(compare(results[0], results[1], control=results[2] if control else None))
 
 
 # ---- HTTP -----------------------------------------------------------------

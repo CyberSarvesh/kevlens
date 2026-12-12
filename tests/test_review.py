@@ -8,7 +8,7 @@ from kevlens import SCHEMA
 from kevlens.analysis import analyze
 from kevlens.contracts import load as load_contracts
 from kevlens.contracts import parse
-from kevlens.errors import ContractError, TraceError
+from kevlens.errors import ContractError, KevlensError, TraceError
 from kevlens.sections import percentile
 from kevlens.trace import load
 
@@ -114,3 +114,14 @@ def test_control_characters_are_dropped_from_names(tmp_path):
     tr = load(write(tmp_path, [running(0), {"t": 1, "c": 0, "k": "tn", "p": 5, "tid": 1, "n": "a\x1b[31mb"},
                                {"t": 2, "c": 0, "k": "pc", "pp": 1, "p": 5, "n": "x\x00y"}]))
     assert tr.thread_names[(5, 1)] == "a[31mb" and tr.proc_names[5] == "xy"
+
+
+def test_ui_diff_refuses_a_lossy_trace(tmp_path):
+    from kevlens.ui.server import Run, diff
+
+    good = write(tmp_path, loop(900))
+    lossy = tmp_path / "lossy.jsonl"
+    lossy.write_text(good.read_text() + json.dumps({"t": 901, "c": 0, "k": "drop", "n": 7}) + "\n")
+    runs = {"good": Run("good", "good", good, None), "lossy": Run("lossy", "lossy", lossy, None)}
+    with pytest.raises(KevlensError, match="unusable"):
+        diff(runs, "good", "lossy", None)
