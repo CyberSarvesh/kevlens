@@ -91,6 +91,8 @@ def build_parser() -> argparse.ArgumentParser:
     run.add_argument("--workdir", default="/data/kevlens", help="directory on the target (default /data/kevlens)")
     run.add_argument("--upload", action="append", default=[], metavar="FILE",
                      help="also copy FILE into the work directory first (repeatable), e.g. the program under test")
+    run.add_argument("--tracelogger-args", metavar="ARGS",
+                     help="extra tracelogger options on the target, e.g. '-k 64 -b 256' for bigger buffers")
     run.add_argument("--tools", metavar="DIR", help="where kevlens-capture and kevlens-export were built "
                                                      "(default target/build/<arch>)")
     run.add_argument("--no-upload", action="store_true", help="the target tools are already in --workdir")
@@ -251,7 +253,8 @@ def cmd_run(args) -> int:
     command = args.command[1:] if args.command[:1] == ["--"] else args.command
     tg = Target(args.target, args.port, args.identity, args.known_hosts, args.workdir)
     args.trace = str(run_capture(tg, command, args.seconds, Path(args.out), args.upload, args.tools,
-                                 not args.no_upload, args.keep_remote))
+                                 not args.no_upload, args.keep_remote,
+                                 tracelogger_args=args.tracelogger_args))
     return cmd_check(args)
 
 

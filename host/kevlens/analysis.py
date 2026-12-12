@@ -170,7 +170,7 @@ def analyze(tr: Trace, contracts: Contracts | None, allow_drops: bool = False) -
         "complete", "trace is complete (no events dropped)", 0, tr.dropped, "events",
         tr.dropped == 0 or allow_drops,
         "" if tr.dropped == 0 else
-        "the kernel dropped events; enlarge tracelogger buffers (-b/-k) or shorten the capture"))
+        "the kernel dropped events; enlarge tracelogger buffers (kevlens-capture -t, or kevlens run --tracelogger-args) or shorten the capture"))
 
     if contracts:
         for c in contracts.sections:

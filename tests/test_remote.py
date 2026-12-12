@@ -79,3 +79,13 @@ def test_command_required(tmp_path, tools, monkeypatch):
     monkeypatch.setattr(remote.subprocess, "run", FakeTarget(tmp_path).run)
     with pytest.raises(KevlensError, match="no command"):
         remote.run_capture(remote.Target("root@qnx"), [], 5, tmp_path, [], str(tools), True, False)
+
+
+def test_run_passes_tracelogger_args_quoted(tmp_path, tools, monkeypatch):
+    fake = FakeTarget(tmp_path)
+    monkeypatch.setattr(remote.subprocess, "run", fake.run)
+    c = tmp_path / "k.yaml"
+    c.write_text("version: 1\nsections:\n  loop: {max_exec_us: 500}\n")
+    assert run(tmp_path, tools, fake, "-c", str(c), "--tracelogger-args", "-k 64 -b 256") == 0
+    capture = next(a[-1] for a in fake.calls if "kevlens-capture" in a[-1])
+    assert "-t '-k 64 -b 256' ./app" in capture

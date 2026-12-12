@@ -67,7 +67,7 @@ def find_tools(tools_dir: str | None) -> list[Path]:
 
 
 def run_capture(tg: Target, command: list[str], secs: int, out_dir: Path, upload: list[str],
-                tools_dir: str | None, push_tools: bool, keep_remote: bool, log=None) -> Path:
+                tools_dir: str | None, push_tools: bool, keep_remote: bool, log=None, tracelogger_args: str | None = None) -> Path:
     log = log or sys.stderr
     if not command:
         raise KevlensError("no command to run on the target", "example: kevlens run -t root@qnx -- ./my_app")
@@ -89,8 +89,9 @@ def run_capture(tg: Target, command: list[str], secs: int, out_dir: Path, upload
     name = Path(command[0]).name
     remote_out = f"{wd}/captures/{name}-{stamp}.jsonl"
     cmd = " ".join(shlex.quote(c) for c in command)
+    tl = f"-t {shlex.quote(tracelogger_args)} " if tracelogger_args else ""
     remote = (f"cd {shlex.quote(wd)} && ./kevlens-capture -q -s {int(secs)} -o {shlex.quote(remote_out)} "
-              f"{cmd}")
+              f"{tl}{cmd}")
     print(f"capturing {secs}s on {tg.host}: {cmd}", file=log)
     r = tg.ssh(remote)
     if r.stdout:
