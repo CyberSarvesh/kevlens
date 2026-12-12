@@ -400,5 +400,8 @@ def main(argv: list[str] | None = None) -> int:
         if e.hint:
             print(f"  hint: {e.hint}", file=sys.stderr)
         return e.exit_code
+    except OSError as e:    # unwritable output, port in use, no ssh: not a failed contract (exit 1)
+        print(f"kevlens: error: {e}", file=sys.stderr)
+        return EXIT_USAGE
     except KeyboardInterrupt:
         return 130

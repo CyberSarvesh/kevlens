@@ -125,3 +125,11 @@ def test_ui_diff_refuses_a_lossy_trace(tmp_path):
     runs = {"good": Run("good", "good", good, None), "lossy": Run("lossy", "lossy", lossy, None)}
     with pytest.raises(KevlensError, match="unusable"):
         diff(runs, "good", "lossy", None)
+
+
+def test_an_unwritable_report_is_not_a_failed_contract(tmp_path, capsys):
+    from kevlens.cli import main
+
+    rc = main(["check", str(write(tmp_path, loop(900))), "--json", str(tmp_path / "no" / "dir.json")])
+    assert rc == 2
+    assert "kevlens: error" in capsys.readouterr().err
