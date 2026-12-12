@@ -117,6 +117,9 @@ def build_parser() -> argparse.ArgumentParser:
     ui.add_argument("--no-open", action="store_true", help="do not open a browser")
     ui.set_defaults(func=cmd_ui)
 
+    mcp = sub.add_parser("mcp", help="serve check, explain and diff to a coding agent over MCP (stdio)")
+    mcp.set_defaults(func=cmd_mcp)
+
     ini = sub.add_parser("init", help="write a starter kevlens.yaml contract file")
     ini.add_argument("path", nargs="?", default="kevlens.yaml")
     ini.add_argument("--force", action="store_true", help="overwrite an existing file")
@@ -292,6 +295,13 @@ def cmd_ui(args) -> int:
         raise KevlensError("no traces to open: the golden captures were not found here or in any folder above",
                            "pass a trace, or run `kevlens ui` inside a clone of the kevlens repository")
     return serve(runs, port=args.port, open_browser=not args.no_open)
+
+
+def cmd_mcp(args) -> int:
+    from .mcp_server import serve
+
+    serve()
+    return EXIT_PASS
 
 
 def _utf8_if_needed() -> None:

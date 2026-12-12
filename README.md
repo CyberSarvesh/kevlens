@@ -205,6 +205,26 @@ shows the QNX 8.0 fix.
 or capture on the target yourself (`kevlens-capture -s 10 ./my_app`) and run
 `kevlens check run.jsonl` anywhere.
 
+## Use it from a coding agent (MCP)
+
+`kevlens mcp` is an MCP server over stdio with three read-only tools:
+`check` (the `kevlens.result/1` JSON), `explain` (why each failing section
+missed, with the evidence) and `diff` (two traces, real regressions only).
+The verdict comes from your contract, never from a model.
+
+```bash
+pip install 'kevlens[mcp]'
+```
+
+Add it to your agent's MCP configuration, for example:
+
+```json
+{ "mcpServers": { "kevlens": { "command": "kevlens", "args": ["mcp"] } } }
+```
+
+The tests drive it with the official MCP client over stdio against the real
+priority-inversion captures.
+
 ## In GitHub Actions
 
 Commit a trace (or fetch one from your test target) and add one step. It
