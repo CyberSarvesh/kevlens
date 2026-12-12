@@ -239,9 +239,9 @@ shows up as a failing check.
   use is not. Look at `--prompt-only` first, and do not send code you cannot
   share.
 - **Optional:** `pip install .`, `check`, `ui` and the tests need no network and
-  no key. The tests for `fix` mock both providers; this repository records no
-  real model output, and the Gemini request shape has not yet been run against
-  the live API.
+  no key. The tests for `fix` mock both providers. The Gemini path has also
+  been run against the live API (`gemini-4-hydrogen`, 2026-12-12); the
+  Anthropic path has not.
 
 ## Use it from a coding agent (MCP)
 

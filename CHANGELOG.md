@@ -16,7 +16,8 @@ All notable changes to kevlens. The format follows
   sections' evidence and one source file, writes a diagnosis and a patch,
   never applies it. `--prompt-only` shows what would be sent. Works with
   Gemini (`GEMINI_API_KEY`, standard library only) or Anthropic (`kevlens[ai]`);
-  `--provider` picks. Tested with mocked models only.
+  `--provider` picks. Tests mock the models; only the Gemini path has been
+  run against a live API.
 - `kevlens mcp` (optional, `kevlens[mcp]`): MCP server over stdio with `check`,
   `explain` and `diff`, tested with the official MCP client.
 - `action.yml`: a composite GitHub Action that checks a trace and uploads the
