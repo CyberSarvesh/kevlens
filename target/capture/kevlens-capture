@@ -25,7 +25,7 @@
 # Requires an instrumented kernel (procnto-smp-instr) and, in PATH or next to
 # this script, kevlens-export.
 
-# the whole header comment, up to the first line that is not a comment
+# the whole header comment, up to the first empty line
 usage() { sed -n '2,/^$/s/^# \{0,1\}//p' "$0" >&2; exit 64; }
 say() { [ -n "$quiet" ] || echo "kevlens-capture: $*" >&2; }
 die() { echo "kevlens-capture: error: $*" >&2; exit 70; }

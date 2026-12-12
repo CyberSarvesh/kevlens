@@ -226,7 +226,7 @@ shows up as a failing check.
   any model you like.
 - **Providers:** Gemini (`GEMINI_API_KEY`; plain HTTPS from the standard
   library, nothing extra to install) or Anthropic (`pip install
-  'kevlens[ai]'`, then `ANTHROPIC_API_KEY` or an `ant auth login` sign-in).
+  '.[ai]'` in your clone, then `ANTHROPIC_API_KEY` or an `ant auth login` sign-in).
   It uses whichever has a key (Anthropic first if both); pick one with
   `--provider gemini|anthropic` or `$KEVLENS_PROVIDER`. With no key it says so
   and exits 2. The model is `--model`, else `$KEVLENS_MODEL`, else
@@ -255,7 +255,7 @@ missed, with the evidence) and `diff` (two traces, real regressions only).
 The verdict comes from your contract, never from a model.
 
 ```bash
-pip install 'kevlens[mcp]'
+pip install '.[mcp]'          # from your clone; kevlens is not on PyPI
 ```
 
 Add it to your agent's MCP configuration, for example:

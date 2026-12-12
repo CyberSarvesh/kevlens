@@ -18,6 +18,9 @@ kevlens diff  docs/evidence/c012/before.jsonl.gz docs/evidence/c012/after.jsonl.
 | `*.check.txt`, `*.html`, `diff.txt` | kevlens output for those traces |
 | `verdicts-20-runs.txt` | Exit codes of 10 + 10 runs: original always 1, patched always 0, no dropped events |
 
+GitHub shows the `.html` reports as source: download them and open them in a
+browser.
+
 ## What was done
 `prio_inversion.c` and a copy with the patch applied were built with `qcc`
 (`-Werror`, same flags) and run with the same command line,

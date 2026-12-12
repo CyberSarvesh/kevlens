@@ -1,7 +1,7 @@
 """kevlens as an MCP server, so a coding agent can check, explain and compare
 timing traces itself.
 
-Needs the optional extra: ``pip install 'kevlens[mcp]'``. Everything here is
+Needs the optional extra: ``pip install '.[mcp]'`` from a clone. Everything here is
 read-only: the tools load a trace and return the same ``kevlens.result/1``
 JSON that ``kevlens check --json`` writes. Pass/fail comes from the contract
 checks, never from a model.
@@ -72,7 +72,7 @@ def build_server():
         from mcp.server.mcpserver import MCPServer
     except ImportError as e:  # pragma: no cover - exercised without the extra
         raise KevlensError(
-            "kevlens mcp needs the optional MCP SDK: pip install 'kevlens[mcp]'") from e
+            "kevlens mcp needs the optional MCP SDK; in your kevlens clone: pip install '.[mcp]'") from e
 
     server = MCPServer(
         "kevlens",

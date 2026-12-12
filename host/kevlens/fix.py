@@ -8,7 +8,7 @@ target, `kevlens check`.
 Privacy: the failing sections' evidence (a few thousand characters of
 kevlens.result/1 JSON) and the source file are sent to the model provider.
 Use ``--prompt-only`` to see exactly what would be sent, and to use any
-other model yourself. Two providers: Anthropic (``pip install 'kevlens[ai]'``
+other model yourself. Two providers: Anthropic (``pip install '.[ai]'`` from a clone
 and ANTHROPIC_API_KEY, or a sign-in the SDK can find) or Gemini (a key in
 GEMINI_API_KEY, from the environment or a .env file; plain HTTPS from the standard library, nothing to install).
 """
@@ -175,7 +175,7 @@ def _call_anthropic(prompt: str, model: str) -> str:
         import anthropic
     except ImportError as e:
         raise KevlensError("kevlens fix needs the Anthropic SDK",
-                           "pip install 'kevlens[ai]'  (or use --prompt-only, or --provider gemini)") from e
+                           "in your kevlens clone: pip install '.[ai]'  (or use --prompt-only, or --provider gemini)") from e
     client = anthropic.Anthropic()
     try:
         with client.messages.stream(
