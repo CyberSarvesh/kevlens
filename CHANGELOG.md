@@ -12,6 +12,13 @@ All notable changes to kevlens. The format follows
   target. `-t` (or `kevlens run --tracelogger-args`) overrides.
 
 ### Fixed
+- An execution that never finished was ignored, so a hung loop could pass its
+  contract. It now counts as a miss once it is over the limit.
+- Contracts with a repeated key or a non-finite limit are rejected.
+- Damaged traces give an error, not a traceback; event fields are type-checked.
+- p99.9 picked one rank too high; a mutex that was locked without waiting
+  could be blamed for a later wait; `diff` crashed on a zero base value.
+- `kevlens ui` answers only to localhost names.
 - MCP `diff` compared traces with dropped events; it now refuses them, like
   `kevlens diff`. MCP `explain` listed passing sections too.
 - `kevlens fix` used an `ant` profile directory in preference to a Gemini key,

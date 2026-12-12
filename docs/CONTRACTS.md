@@ -105,3 +105,13 @@ no longer runs also regress. See `scenarios/07-regression`.
 | 1 | at least one contract failed (`check`, `run`) or a regression was found (`diff`) |
 | 2 | usage error or invalid contract file |
 | 3 | the trace is unusable (missing, malformed, or the kernel dropped events; `--allow-drops` downgrades drops to a warning) |
+
+## Executions that never finish
+
+An execution with a begin and no end has no response time. If it was already
+over `deadline_us` (or `max_exec_us` / `max_response_us`) when the trace
+ended, it counts against that limit, so a hung loop fails. One that was still
+within the limit is ignored as cut off by the end of the trace.
+
+A section or key written twice in the file is an error.
+
