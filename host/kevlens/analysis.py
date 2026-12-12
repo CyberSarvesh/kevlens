@@ -6,7 +6,7 @@ from dataclasses import dataclass, field
 
 from . import __version__
 from .contracts import Contracts, SectionContract
-from .sections import Instance, Section, Stat, apply_releases, collect, stat
+from .sections import SEQ22, Instance, Section, Stat, apply_releases, collect, stat
 from .trace import Trace
 
 METRIC_LABELS = {
@@ -97,6 +97,19 @@ class RunResult:
         return self.trace_ok and self.rules_ok and not self.failed
 
 
+def overdue(tr: Trace, sec: Section, limit_us: float) -> list[tuple[int, float]]:
+    """Executions still running at the end of the trace that were already
+    over ``limit_us``: (seq, µs so far), longest first. They have no response
+    time, but they certainly exceeded the limit, so a hung loop cannot pass."""
+    out = []
+    for seq, begin in sec.unfinished:
+        start = min(sec.release_marks.get(seq & SEQ22, begin), begin)
+        age = tr.us(tr.t_end - start)
+        if age > limit_us:
+            out.append((seq, age))
+    return sorted(out, key=lambda x: -x[1])
+
+
 def _section_checks(tr: Trace, sr: SectionResult) -> None:
     sec, c = sr.section, sr.contract
     assert c is not None
@@ -107,15 +120,26 @@ def _section_checks(tr: Trace, sr: SectionResult) -> None:
         "" if n >= c.min_executions else
         "the section ran too rarely to judge; was it instrumented and did tracing cover it?"))
     if c.deadline_us is not None:
-        misses = len(sr.misses)
-        worst = max((i.response_us for i in sec.instances if i.response_us is not None), default=None)
+        hung = overdue(tr, sec, c.deadline_us)
+        misses = len(sr.misses) + len(hung)
+        worst = max([i.response_us for i in sec.instances if i.response_us is not None]
+                    + [age for _, age in hung], default=None)
         sr.checks.append(Check(
             "deadline_us", f"deadline {c.deadline_us:g} µs", c.deadline_us, worst, "µs",
             misses <= c.allowed_misses,
-            f"{misses} miss(es), {c.allowed_misses} allowed"))
+            f"{misses} miss(es), {c.allowed_misses} allowed"
+            + (f"; {len(hung)} never finished (#{hung[0][0]} still running after {hung[0][1]:.0f} µs)"
+               if hung else "")))
     for lim in c.limits:
         s = sr.stats.get(lim.metric)
         measured = s.get(lim.stat) if s else None
+        hung = overdue(tr, sec, lim.value_us) if lim.stat == "max" and lim.metric in ("exec", "response") else []
+        if hung and lim.metric == "exec":   # exec counts from begin, not release
+            begins = dict(sec.unfinished)
+            hung = [(q, tr.us(tr.t_end - begins[q])) for q, _ in hung
+                    if tr.us(tr.t_end - begins[q]) > lim.value_us]
+        if hung:
+            measured = max([measured or 0.0] + [age for _, age in hung])
         ok = measured is not None and measured <= lim.value_us
         label = f"{lim.stat} {METRIC_LABELS[lim.metric].strip()}"
         if lim.metric in ("tick_wait", "after_tick"):
@@ -129,6 +153,8 @@ def _section_checks(tr: Trace, sr: SectionResult) -> None:
                 why = "no release times: add period_us or call kevlens_release()"
             else:
                 why = "no measurements"
+        if hung:
+            why = f"{len(hung)} execution(s) never finished"
         sr.checks.append(Check(lim.key, label, lim.value_us, measured, "µs", ok, why))
     if c.period_us and sec.observed_period_us:
         drift = abs(sec.observed_period_us - c.period_us) / c.period_us
@@ -193,6 +219,11 @@ def analyze(tr: Trace, contracts: Contracts | None, allow_drops: bool = False) -
             rr.warnings.append(
                 f"{s.name}: release times are inferred from a {s.section.period_us:g} µs grid. "
                 "Call kevlens_release() after each wake-up for exact release times.")
+        if (s.contract and s.contract.deadline_us is not None
+                and s.section.release_source == "begin" and s.section.instances):
+            rr.warnings.append(
+                f"{s.name}: no release times, so the deadline is applied to execution time only; "
+                "add period_us or call kevlens_release() to count late starts")
         if s.section.unmarked:
             rr.warnings.append(f"{s.name}: {s.section.unmarked} execution(s) had no release mark; "
                                "their response time is their execution time")

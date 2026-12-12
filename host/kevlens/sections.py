@@ -90,7 +90,8 @@ def percentile(sorted_vals: list[float], q: float) -> float:
     """Nearest-rank percentile, q in (0, 100]."""
     if not sorted_vals:
         return math.nan
-    rank = max(1, math.ceil(q / 100.0 * len(sorted_vals)))
+    # rounded first: 99.9 / 100 * 1000 is 999.0000000000001, which would ceil to 1000
+    rank = max(1, math.ceil(round(q * len(sorted_vals) / 100.0, 6)))
     return sorted_vals[min(rank, len(sorted_vals)) - 1]
 
 
@@ -118,6 +119,7 @@ class Section:
     release_marks: dict[int, int] = field(default_factory=dict)  # seq22 -> release (cycles)
     release_source: str = "begin"   # "marks", "grid" or "begin"
     unmarked: int = 0               # executions without a release mark (marks mode)
+    unfinished: list = field(default_factory=list)  # (seq, begin) of executions with no end
 
     @property
     def has_releases(self) -> bool:
@@ -160,8 +162,9 @@ def collect(tr: Trace) -> dict[int, Section]:
                                           tr.us(e["t"] - b["t"])))
             if b.get("ctx"):
                 sec.threads.add(b["ctx"])
-    for (sid, _), _b in open_.items():
+    for (sid, seq), b in open_.items():
         secs[sid].unmatched_begins += 1     # trace ended mid-execution
+        secs[sid].unfinished.append((seq, b["t"]))
     cps = tr.header.cycles_per_sec
     for e in tr.kinds("kl_r"):
         sec = secs.get(e["id"])
