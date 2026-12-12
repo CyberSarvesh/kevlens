@@ -208,7 +208,7 @@ or capture on the target yourself (`kevlens-capture -s 10 ./my_app`) and run
 ## Ask a model for a fix (optional)
 
 ```bash
-pip install 'kevlens[ai]'
+export GEMINI_API_KEY=...          # or ANTHROPIC_API_KEY, in your own shell
 kevlens fix run.jsonl.gz -c kevlens.yaml --source my_loop.c
 ```
 
@@ -224,12 +224,21 @@ shows up as a failing check.
   priority-inversion capture) and the source file go to the model provider.
   `--prompt-only` prints exactly that text and calls nothing, so you can use
   any model you like.
-- **Credentials:** `ANTHROPIC_API_KEY` or an `ant auth login` sign-in. With
-  none, it says so and exits 2. The model is `$KEVLENS_MODEL`, default
-  `claude-opus-5-5`.
+- **Providers:** Gemini (`GEMINI_API_KEY`; plain HTTPS from the standard
+  library, nothing extra to install) or Anthropic (`pip install
+  'kevlens[ai]'`, then `ANTHROPIC_API_KEY` or an `ant auth login` sign-in).
+  It uses whichever has a key (Anthropic first if both); pick one with
+  `--provider gemini|anthropic` or `$KEVLENS_PROVIDER`. With no key it says so
+  and exits 2. The model is `--model`, else `$KEVLENS_MODEL`, else
+  `gemini-4-hydrogen` or `claude-opus-5-5`.
+- **Gemini data use:** Google's terms say content sent on the free (unpaid)
+  tier may be used to improve its products and read by human reviewers; paid
+  use is not. Look at `--prompt-only` first, and do not send code you cannot
+  share.
 - **Optional:** `pip install .`, `check`, `ui` and the tests need no network and
-  no key. The tests for `fix` mock the model; this repository records no real
-  model output.
+  no key. The tests for `fix` mock both providers; this repository records no
+  real model output, and the Gemini request shape has not yet been run against
+  the live API.
 
 ## Use it from a coding agent (MCP)
 

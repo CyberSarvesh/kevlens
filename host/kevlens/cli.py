@@ -129,8 +129,11 @@ def build_parser() -> argparse.ArgumentParser:
     fix.add_argument("--section", metavar="NAME", help="only this section (default: every failing one)")
     fix.add_argument("--out", default=".", metavar="DIR", help="where to write kevlens-fix.md and kevlens-fix.patch")
     fix.add_argument("--prompt-only", action="store_true", help="print the prompt and exit; call no model")
+    fix.add_argument("--provider", choices=("anthropic", "gemini"), default=None,
+                     help="model provider (default: $KEVLENS_PROVIDER, else whichever has a key: "
+                          "ANTHROPIC_API_KEY, then GEMINI_API_KEY)")
     fix.add_argument("--model", default=None, metavar="ID",
-                     help="model id (default: $KEVLENS_MODEL, else claude-opus-5-5)")
+                     help="model id (default: $KEVLENS_MODEL, else claude-opus-5-5 or gemini-4-hydrogen)")
     fix.add_argument("--allow-drops", action="store_true")
     fix.set_defaults(func=cmd_fix)
 
@@ -338,14 +341,15 @@ def cmd_fix(args) -> int:
         return EXIT_PASS
     if not fx.has_credentials():
         raise KevlensError("no model credentials found: kevlens fix called no model",
-                           "set ANTHROPIC_API_KEY (or run `ant auth login`), or use --prompt-only")
-    model = args.model or os.environ.get("KEVLENS_MODEL") or fx.DEFAULT_MODEL
-    reply = fx.call_model(prompt, model)
+                           "set GEMINI_API_KEY or ANTHROPIC_API_KEY (or run `ant auth login`), or use --prompt-only")
+    provider = fx.resolve_provider(args.provider)
+    model = args.model or os.environ.get("KEVLENS_MODEL") or fx.default_model(provider)
+    reply = fx.call_model(prompt, model, provider)
     diagnosis, patch = fx.split_reply(reply)
     out = Path(args.out)
     out.mkdir(parents=True, exist_ok=True)
     (out / "kevlens-fix.md").write_text(
-        f"# kevlens fix\n\nModel: {model}. Evidence: {args.trace}. Source: {args.source}.\n"
+        f"# kevlens fix\n\nModel: {model} ({provider}). Evidence: {args.trace}. Source: {args.source}.\n"
         "The model proposes; the contract decides. Rebuild, rerun and `kevlens check` to find out.\n\n"
         + diagnosis + "\n", encoding="utf-8")
     print(diagnosis)

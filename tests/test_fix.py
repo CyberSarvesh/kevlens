@@ -76,16 +76,19 @@ def test_passing_trace_has_nothing_to_fix(monkeypatch, capsys):
 def test_mocked_model_writes_patch_and_diagnosis_but_applies_nothing(monkeypatch, capsys, tmp_path):
     seen = {}
 
-    def fake(prompt, model):
-        seen["prompt"], seen["model"] = prompt, model
+    def fake(prompt, model, provider="anthropic"):
+        seen["prompt"], seen["model"], seen["provider"] = prompt, model, provider
         return "Cause: no priority inheritance.\n```diff\n--- a/prio_inversion.c\n+++ b/prio_inversion.c\n@@ -1 +1 @@\n-x\n+y\n```"
 
     before = SOURCE.read_text()
     monkeypatch.setattr(fx, "has_credentials", lambda: True)
     monkeypatch.setattr(fx, "call_model", fake)
     monkeypatch.setenv("KEVLENS_MODEL", "some-model")
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "x")
+    monkeypatch.delenv("KEVLENS_PROVIDER", raising=False)
     rc = main(["fix", str(NONE), "-c", str(CONTRACT), "--source", str(SOURCE), "--out", str(tmp_path)])
     assert rc == 0
+    assert seen["provider"] == "anthropic"
     assert seen["model"] == "some-model" and "priority_inversion" in seen["prompt"]
     assert (tmp_path / "kevlens-fix.patch").read_text().startswith("--- a/prio_inversion.c")
     assert "priority inheritance" in (tmp_path / "kevlens-fix.md").read_text()
@@ -97,3 +100,70 @@ def test_help_documents_what_is_sent(capsys):
         main(["fix", "--help"])
     out = " ".join(capsys.readouterr().out.split())
     assert "sent to the model provider" in out and "--prompt-only" in out
+
+
+def _clear(monkeypatch):
+    for k in ("ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN", "GEMINI_API_KEY", "GOOGLE_API_KEY", "KEVLENS_PROVIDER"):
+        monkeypatch.delenv(k, raising=False)
+    monkeypatch.setattr(fx, "_anthropic_creds", lambda: False)
+
+
+def test_provider_follows_whichever_key_is_set(monkeypatch):
+    _clear(monkeypatch)
+    monkeypatch.setenv("GEMINI_API_KEY", "k")
+    assert fx.has_credentials() and fx.resolve_provider() == "gemini"
+    monkeypatch.setattr(fx, "_anthropic_creds", lambda: True)
+    assert fx.resolve_provider() == "anthropic"          # Anthropic first when both exist
+    assert fx.resolve_provider("gemini") == "gemini"     # --provider wins
+    with pytest.raises(Exception):
+        fx.resolve_provider("nope")
+    assert fx.default_model("gemini") == fx.DEFAULT_GEMINI_MODEL
+
+
+def test_gemini_cli_path_uses_gemini_default_model(monkeypatch, tmp_path):
+    _clear(monkeypatch)
+    monkeypatch.setenv("GEMINI_API_KEY", "k")
+    seen = {}
+
+    def fake(prompt, model, provider="anthropic"):
+        seen["model"], seen["provider"] = model, provider
+        return "Cause.\n```diff\n--- a/x.c\n+++ b/x.c\n@@ -1 +1 @@\n-a\n+b\n```"
+
+    monkeypatch.setattr(fx, "call_model", fake)
+    rc = main(["fix", str(NONE), "-c", str(CONTRACT), "--source", str(SOURCE), "--out", str(tmp_path)])
+    assert rc == 0 and seen == {"model": fx.DEFAULT_GEMINI_MODEL, "provider": "gemini"}
+    assert "(gemini)" in (tmp_path / "kevlens-fix.md").read_text()
+
+
+def test_gemini_request_keeps_key_out_of_body_and_url(monkeypatch):
+    _clear(monkeypatch)
+    monkeypatch.setenv("GEMINI_API_KEY", "SECRET-KEY")
+    body = fx.gemini_request("hello")
+    assert body["contents"][0]["parts"][0]["text"] == "hello"
+    assert body["systemInstruction"]["parts"][0]["text"] == fx.SYSTEM
+    assert "temperature" not in body["generationConfig"]
+    captured = {}
+
+    class Resp:
+        def __enter__(self): return self
+        def __exit__(self, *a): return False
+        def read(self): return json.dumps({"candidates": [{"content": {"parts": [{"text": "ok"}]}, "finishReason": "STOP"}]}).encode()
+
+    def fake_open(req, timeout=None):
+        captured["url"], captured["headers"] = req.full_url, dict(req.header_items())
+        return Resp()
+
+    monkeypatch.setattr(fx.urllib.request, "urlopen", fake_open)
+    assert fx.call_model("hi", "gemini-4-hydrogen", "gemini") == "ok"
+    assert "SECRET-KEY" not in captured["url"] and ":generateContent" in captured["url"]
+    assert captured["headers"]["X-goog-api-key"] == "SECRET-KEY"
+
+
+def test_gemini_blocked_or_cut_off_answers_are_errors():
+    with pytest.raises(Exception, match="declined"):
+        fx.gemini_text({"promptFeedback": {"blockReason": "SAFETY"}})
+    with pytest.raises(Exception, match="no answer"):
+        fx.gemini_text({})
+    with pytest.raises(Exception, match="stopped early"):
+        fx.gemini_text({"candidates": [{"finishReason": "SAFETY", "content": {"parts": [{"text": "x"}]}}]})
+    assert fx.gemini_text({"candidates": [{"finishReason": "STOP", "content": {"parts": [{"text": "a"}, {"text": "b"}]}}]}) == "ab"
