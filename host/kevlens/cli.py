@@ -363,7 +363,7 @@ def cmd_fix(args) -> int:
         return EXIT_FAIL
     (out / "kevlens-fix.patch").write_text(patch, encoding="utf-8")
     print(f"\nWrote {out / 'kevlens-fix.md'} and {out / 'kevlens-fix.patch'}. Nothing was applied.")
-    print(f"Try it: git apply --check {out / 'kevlens-fix.patch'}")
+    print(f"Try it: patch --dry-run {args.source} {out / 'kevlens-fix.patch'}")
     return EXIT_PASS
 
 

@@ -28,6 +28,7 @@ DEFAULT_GEMINI_MODEL = "gemini-4-hydrogen"  # Gemini; any id from the Gemini mod
 PROVIDERS = ("anthropic", "gemini")
 GEMINI_URL = "https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"
 MAX_SOURCE_BYTES = 200_000
+CUT_OFF = "the model's answer was cut off, so no patch was written"
 
 SYSTEM = (
     "You fix real-time timing bugs in C programs for QNX Neutrino 8.0. You are "
@@ -143,16 +144,16 @@ def has_credentials() -> bool:
 
 
 def resolve_provider(explicit: str | None = None) -> str:
-    """--provider, else $KEVLENS_PROVIDER, else whichever has credentials
-    (Anthropic first). Raises if the named provider has none."""
+    """--provider, else $KEVLENS_PROVIDER, else by credentials: an Anthropic
+    key, then a Gemini key, then an `ant auth login` profile."""
     name = explicit or os.environ.get("KEVLENS_PROVIDER")
     if name:
         if name not in PROVIDERS:
             raise KevlensError(f"unknown provider {name!r}", "use one of: " + ", ".join(PROVIDERS))
         return name
-    if _anthropic_creds():
+    if os.environ.get("ANTHROPIC_API_KEY") or os.environ.get("ANTHROPIC_AUTH_TOKEN"):
         return "anthropic"
-    if _gemini_key():
+    if _gemini_key():     # a key you set beats a profile directory that may be stale
         return "gemini"
     return "anthropic"
 
@@ -196,6 +197,8 @@ def _call_anthropic(prompt: str, model: str) -> str:
         raise KevlensError(f"model provider error {e.status_code}", e.message) from e
     if msg.stop_reason == "refusal":
         raise KevlensError("the model declined this request")
+    if msg.stop_reason == "max_tokens":
+        raise KevlensError(CUT_OFF, "pass a smaller source file or use --section")
     return "".join(b.text for b in msg.content if b.type == "text")
 
 
@@ -221,7 +224,9 @@ def gemini_text(data: dict) -> str:
     c = cands[0]
     reason = c.get("finishReason")
     text = "".join(p.get("text", "") for p in (c.get("content") or {}).get("parts", []))
-    if reason not in (None, "STOP", "MAX_TOKENS", "FINISH_REASON_UNSPECIFIED"):
+    if reason == "MAX_TOKENS":
+        raise KevlensError(CUT_OFF, "pass a smaller source file or use --section")
+    if reason not in (None, "STOP", "FINISH_REASON_UNSPECIFIED"):
         raise KevlensError(f"the model stopped early ({reason})", c.get("finishMessage", ""))
     if not text:
         raise KevlensError("the model returned an empty answer")

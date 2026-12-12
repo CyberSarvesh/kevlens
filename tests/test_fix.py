@@ -29,7 +29,7 @@ def _result(trace):
 def test_evidence_keeps_only_failing_sections_and_the_cause():
     ev = fx.failing_evidence(_result(NONE))
     assert ev["passed"] is False and ev["sections"]
-    assert all(s["status"] != "pass" for s in ev["sections"])
+    assert all(s["status"] == "FAIL" for s in ev["sections"])
     assert ev["priority_inversion"]
     assert len(json.dumps(ev)) < 40_000
 
@@ -112,8 +112,8 @@ def test_provider_follows_whichever_key_is_set(monkeypatch):
     _clear(monkeypatch)
     monkeypatch.setenv("GEMINI_API_KEY", "k")
     assert fx.has_credentials() and fx.resolve_provider() == "gemini"
-    monkeypatch.setattr(fx, "_anthropic_creds", lambda: True)
-    assert fx.resolve_provider() == "anthropic"          # Anthropic first when both exist
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "a")
+    assert fx.resolve_provider() == "anthropic"          # Anthropic first when both keys exist
     assert fx.resolve_provider("gemini") == "gemini"     # --provider wins
     with pytest.raises(Exception):
         fx.resolve_provider("nope")
@@ -180,3 +180,15 @@ def test_env_file_sets_known_keys_without_overriding_real_env(monkeypatch, tmp_p
     assert names == ["GEMINI_API_KEY"] and os.environ["GEMINI_API_KEY"] == "abc123"
     assert os.environ["KEVLENS_MODEL"] == "from-shell" and os.environ["PATH"] != "/evil"
     assert fx.load_env_file(str(tmp_path / "missing")) == []
+
+
+def test_a_gemini_key_beats_a_leftover_anthropic_profile(monkeypatch):
+    _clear(monkeypatch)
+    monkeypatch.setattr(fx, "_anthropic_creds", lambda: True)   # profile directory only
+    monkeypatch.setenv("GEMINI_API_KEY", "k")
+    assert fx.resolve_provider() == "gemini"
+
+
+def test_a_cut_off_answer_is_an_error_not_a_half_patch():
+    with pytest.raises(Exception, match="cut off"):
+        fx.gemini_text({"candidates": [{"finishReason": "MAX_TOKENS", "content": {"parts": [{"text": "```diff"}]}}]})
