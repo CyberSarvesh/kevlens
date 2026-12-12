@@ -67,6 +67,7 @@ def test_a_section_listed_twice_is_an_error(tmp_path):
 @pytest.mark.parametrize("event", [
     5, {"c": 0, "k": "th"}, {"t": 1, "c": 0, "k": "kl_b", "id": 1},
     {"t": 1, "c": 0, "k": "th", "p": 5, "tid": 1, "st": "RUNNING", "pr": "<img src=x>"},
+    {"t": 1, "c": 0, "k": "th", "p": 5, "tid": 1, "st": "<img src=x onerror=alert(1)>"},
 ])
 def test_damaged_events_are_a_clean_error(tmp_path, event):
     with pytest.raises(TraceError, match="not a kevlens event"):
@@ -107,3 +108,9 @@ def test_ui_refuses_a_foreign_host_name():
     finally:
         httpd.shutdown()
         httpd.server_close()
+
+
+def test_control_characters_are_dropped_from_names(tmp_path):
+    tr = load(write(tmp_path, [running(0), {"t": 1, "c": 0, "k": "tn", "p": 5, "tid": 1, "n": "a\x1b[31mb"},
+                               {"t": 2, "c": 0, "k": "pc", "pp": 1, "p": 5, "n": "x\x00y"}]))
+    assert tr.thread_names[(5, 1)] == "a[31mb" and tr.proc_names[5] == "xy"

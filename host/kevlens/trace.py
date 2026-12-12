@@ -15,6 +15,7 @@ from __future__ import annotations
 import gzip
 import io
 import json
+import re
 import zlib
 from bisect import bisect_right
 from dataclasses import dataclass, field
@@ -179,6 +180,15 @@ REQUIRED = {
 }
 
 
+#: Thread states are kernel names or STATE_<n> (kevlens-export); nothing else.
+_STATE = re.compile(r"[A-Z][A-Z0-9_]*")
+
+
+def _printable(name) -> str:
+    """Names end up in terminals, XML and HTML; drop control characters."""
+    return "".join(ch for ch in str(name) if ch.isprintable())
+
+
 def _bad(e) -> bool:
     """Called once per event, so the common case does as little as possible."""
     try:
@@ -190,6 +200,8 @@ def _bad(e) -> bool:
             for field_name, kind in need:
                 if type(e[field_name]) is not kind:
                     return True
+        if k == "th" and not _STATE.fullmatch(e["st"]):
+            return True
         if "pr" in e and type(e["pr"]) is not int:
             return True
         if "w" in e:
@@ -259,11 +271,11 @@ def build(path: str, header: Header, events: list[dict]) -> Trace:
             running[e["c"]] = (e["p"], e["tid"])
         e["ctx"] = running.get(e["c"])
         if k == "pc" and "n" in e and "p" in e:
-            tr.proc_names[e["p"]] = str(e["n"])
+            tr.proc_names[e["p"]] = _printable(e["n"])
         elif k == "tn":
-            tr.thread_names[(e["p"], e["tid"])] = e["n"]
+            tr.thread_names[(e["p"], e["tid"])] = _printable(e["n"])
         elif k == "kl_name" and "id" in e and "name" in e:  # unparsable names are kept "raw"
-            tr.section_names[e["id"]] = "".join(ch for ch in str(e["name"]) if ch.isprintable())
+            tr.section_names[e["id"]] = _printable(e["name"])
         elif k == "drop":
             tr.dropped += e.get("n", 0)
     return tr
