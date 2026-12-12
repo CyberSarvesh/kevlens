@@ -294,6 +294,8 @@ and failing.
 | `kevlens info TRACE` | What is in a trace: system, processes, sections. |
 | `kevlens perfetto TRACE` | Open the trace in [ui.perfetto.dev](https://ui.perfetto.dev): CPU tracks, per-thread states, sections with misses highlighted. |
 | `kevlens init` | Write a starter contract. |
+| `kevlens fix TRACE --source FILE.c` | Ask a model for a patch for what failed (optional; sends evidence and source to the provider). |
+| `kevlens mcp` | MCP server over stdio so a coding agent can check, explain and compare traces (optional). |
 
 ## Scenarios
 

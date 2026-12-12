@@ -187,3 +187,32 @@ the tick is a boot option (`procnto -C`).
 **Alternatives:** rebuilding the image with another tick (changes the target
 every earlier capture came from, and every thread on it); busy-waiting to the
 release time (burns a CPU).
+
+## D-016 · A model proposes a patch; the contract decides
+
+`kevlens fix` sends the failing evidence and one source file to a model and
+writes the answer and a patch to files. It applies nothing, and no verdict
+comes from a model: only rebuilding, rerunning and `kevlens check` show
+whether a patch worked. `--prompt-only` shows exactly what would be sent.
+
+**Alternatives:** applying and rebuilding automatically (changes the user's
+code unasked, and needs a target in the loop); letting the model judge the
+trace (verdicts would stop being reproducible).
+
+## D-017 · Model and MCP support are optional
+
+The analyser, `check`, `ui` and CI need only PyYAML. The Anthropic SDK and the
+MCP SDK are extras (`kevlens[ai]`, `kevlens[mcp]`) imported when first used.
+Gemini needs one HTTPS request, so it uses the standard library.
+
+**Alternatives:** one install with everything (more to break on a machine that
+only wants to check a trace).
+
+## D-018 · Larger tracelogger buffers by default
+
+With the default buffers, 11 of 36 captures through `kevlens run` dropped
+events; with `-k 128 -b 512`, 0 of 36 (TRACE_FINDINGS C-011). Why the drops
+did not reproduce in a loop on the target is still unexplained.
+
+**Alternatives:** retrying a lossy capture (hides the cause and doubles the
+time); accepting drops with `--allow-drops` (judges a trace with holes in it).

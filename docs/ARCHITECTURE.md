@@ -49,7 +49,8 @@ HTML, Perfetto, JSON and JUnit output with CI-friendly exit codes.
 | `host/kevlens/` | Python package: model, analyses, outputs, CLI | Host |
 | `tests/golden/` | Real exported captures (gzipped JSONL) with cross-checked expectations | Host |
 | `tools/` | `qemu-run.sh` (boot the QEMU target), `check-export.py` (exporter vs traceprinter) | Host |
-| `docs/` | Architecture, decisions, QNX evidence list, setup, codelab | — |
+| `action.yml` | GitHub Action: check a trace, upload the reports | CI |
+| `docs/` | Architecture, decisions, QNX evidence list, setup, trace findings; `evidence/` holds real before/after captures | — |
 
 ## Components
 
@@ -70,6 +71,7 @@ HTML, Perfetto, JSON and JUnit output with CI-friendly exit codes.
   measurement (D-012); `-k` moves it next to the export.
 - Fixed duration only so far; ring-buffer and streaming modes are not built.
 - `kevlens run` (host) drives it over SSH: upload, capture, fetch, check.
+- Buffers are `-k 128 -b 512` unless `-t` says otherwise (D-018).
 - tracelogger 8.0 flags (from `use tracelogger` on target): `-w` wide, `-s <sec>` timed, `-f <file>` (`-` streams to stdout, a FIFO also works), `-r` ring, `-c` continuous, `-n` iterations, `-F <n>` class filtering, `-k`/`-b` buffer counts, `-S` max file size.
 
 ### Exporter
@@ -82,7 +84,7 @@ HTML, Perfetto, JSON and JUnit output with CI-friendly exit codes.
 - SDP 8.0 ships `libtraceparser` for the target only (checked 2026-12-09), so the on-target exporter is the only libtraceparser path. The host-side `traceprinter` is a possible cross-check.
 
 ### Host analyser (`host/kevlens/`)
-Python ≥ 3.10, PyYAML only (D-002). Each stage is a module with tests:
+Python ≥ 3.10; PyYAML is the only required dependency (D-002, D-017). Each stage is a module with tests:
 
 | Module | Role |
 |---|---|
@@ -96,6 +98,8 @@ Python ≥ 3.10, PyYAML only (D-002). Each stage is a module with tests:
 | `diff.py` | `kevlens diff`: compare two runs against fixed, half-split and control-run noise (D-011) |
 | `report_text.py`, `report_machine.py`, `report_html.py`, `perfetto.py` | Terminal, JSON/JUnit, HTML, Perfetto |
 | `remote.py`, `cli.py` | `kevlens run` over SSH; command line and exit codes |
+| `fix.py` | `kevlens fix`: failing sections' evidence + one source file → a model's diagnosis and patch, never applied (D-016). Gemini over the standard library, Anthropic through its SDK |
+| `mcp_server.py` | `kevlens mcp`: `check`, `explain`, `diff` for coding agents over stdio; read-only (D-017) |
 | `ui/server.py`, `ui/static/` | `kevlens ui`: `http.server` JSON API over `RunResult` and a single-page app (plain JS, SVG timing diagrams, canvas charts; no build step) (D-014) |
 
 Analysing a 7 s, 91,000-event capture takes under 2 s on the development PC;
