@@ -82,7 +82,7 @@ function renderRail() {
     for (const s of sum.sections) {
       const n = s.x.seq.length, m = s.x.missed.reduce((a, b) => a + b, 0);
       const st = s.status === "FAIL" ? "fail" : s.status === "PASS" ? "pass" : "info";
-      const what = s.status === "INFO" ? "no contract" : m ? `${m} of ${n} missed` : `${n.toLocaleString()} on time`;
+      const what = !n ? "never ran" : s.status === "INFO" ? "no contract" : m ? `${m} of ${n} missed` : `${n.toLocaleString()} on time`;
       h += `<button class="pick" data-section="${esc(s.name)}" aria-current="${s.name === S.section}">
         <span class="t">${esc(s.name)}</span><span class="v ${st}">${s.status.toLowerCase()}</span>
         <span class="s">${what}</span></button>`;
@@ -183,6 +183,7 @@ function headline(sum, sec) {
   const n = sec.x.seq.length, m = sec.x.missed.reduce((a, b) => a + b, 0);
   const resp = sec.stats.response || sec.stats.exec;
   let h;
+  if (!n) return { h: `${sec.name} never ran`, lede: "The contract names it, but the trace holds no execution of it." };
   if (sec.status === "INFO") h = `${sec.name}: ${plural(n, "execution")}, no contract`;
   else if (m) h = `${sec.name} missed ${m} of ${n.toLocaleString()} deadlines`;
   else if (sec.status === "FAIL") h = `${sec.name} met its deadlines but broke a limit`;
@@ -207,6 +208,7 @@ function renderRun() {
     <div class="stamp ${sum.passed ? "pass" : "fail"}">${sum.passed ? "PASS" : "FAIL"}</div>
     <p class="lede">${esc(hl.lede || info?.note || "")}</p></div>`;
   if (!sec) { v.innerHTML = h; return; }
+  if (!sec.x.seq.length) { v.innerHTML = h + `<section class="sheet"><div class="stats">${statsTable(sec)}</div></section>`; return; }
   const useResp = sec.x.response[0] != null;
   h += `<section class="sheet"><header><h2>Every execution</h2>
       <span class="sub">${useResp ? "response time" : "execution time"} of each run of ${esc(sec.name)}, in trace order. Click one to take it apart.</span></header>
@@ -835,7 +837,7 @@ const Compare = {
     const name = this.d.sections[0]?.name, m = this.metric;
     const series = [[this.base, C.graphite], [this.neu, C.deadline], [this.ctl, C.signal]].filter(s => s[0]).map(([id, col]) => {
       const sec = S.sums[id].sections.find(s => s.name === name) || S.sums[id].sections[0];
-      return [sec.x[m].filter(v => v != null).sort((a, b) => a - b), col];
+      return [(sec?.x[m] || []).filter(v => v != null).sort((a, b) => a - b), col];
     }).filter(s => s[0].length);
     if (!series.length) return;
     const vmax = Math.max(...series.map(([v]) => v[Math.floor((v.length - 1) * .998)])) * 1.04;
