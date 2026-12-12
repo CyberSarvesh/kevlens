@@ -2,7 +2,7 @@
 # kevlens-capture: record a QNX kernel trace while a program runs, then export
 # it for the kevlens analyser. Runs on the QNX 8.0 target (ksh/POSIX sh).
 #
-#   kevlens-capture [-s seconds] [-o out.jsonl] [-w workdir] [-k] [-q] command [args...]
+#   kevlens-capture [-s seconds] [-o out.jsonl] [-w workdir] [-t 'args'] [-k] [-q] command [args...]
 #
 #   -s seconds   length of the trace (default 5). tracelogger records for this
 #                long; the command should finish within it.
@@ -12,6 +12,10 @@
 #                to RAM keeps the disk driver out of the measurement: on our
 #                QEMU target, tracing to disk woke devb-eide at priority 21
 #                for up to 16 ms at a time.
+#   -t 'args'    tracelogger buffer options (default '-k 128 -b 512': 128 kernel
+#                buffers per CPU and 512 in tracelogger; see `use tracelogger`).
+#                tracelogger's own defaults (-k 8 -b 64) dropped events on our
+#                target; pass smaller values only if memory is short.
 #   -k           keep the raw .kev, moved next to the export
 #   -q           quiet: print only the output path
 #
@@ -25,12 +29,13 @@ usage() { sed -n '2,20s/^# \{0,1\}//p' "$0" >&2; exit 64; }
 say() { [ -n "$quiet" ] || echo "kevlens-capture: $*" >&2; }
 die() { echo "kevlens-capture: error: $*" >&2; exit 70; }
 
-secs=5 out= work= keep= quiet=
-while getopts s:o:w:kqh opt; do
+secs=5 out= work= keep= quiet= tlargs='-k 128 -b 512'
+while getopts s:o:w:t:kqh opt; do
     case $opt in
         s) secs=$OPTARG ;;
         o) out=$OPTARG ;;
         w) work=$OPTARG ;;
+        t) tlargs=$OPTARG ;;
         k) keep=1 ;;
         q) quiet=1 ;;
         *) usage ;;
@@ -59,7 +64,8 @@ kev=$work/$name-$stamp.kev
 # Wide mode (-w) records priorities and full kernel-call arguments, which the
 # analyser needs for scheduling explanations.
 say "tracing for ${secs}s into $kev"
-tracelogger -w -s "$secs" -f "$kev" >"$kev.log" 2>&1 &
+# shellcheck disable=SC2086  # $tlargs is deliberately split into words
+tracelogger -w $tlargs -s "$secs" -f "$kev" >"$kev.log" 2>&1 &
 tl=$!
 sleep 1   # let tracelogger set up its buffers and start the kernel trace
 kill -0 $tl 2>/dev/null || { cat "$kev.log" >&2; die "tracelogger exited early (instrumented kernel?)"; }

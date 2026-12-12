@@ -357,3 +357,25 @@ yet explained: why a cold recorded call costs so much more than a warm one
   late wake-ups. Not explained; not measured on real hardware.
 - **Analyser gap found and fixed:** a pulse-driven loop waits in RECEIVE, not
   NANOSLEEP, and its misses were reported as "blocked in state RECEIVE".
+
+## Captures C-011 · dropped events and tracelogger buffers (2026-12-12)
+- **Program:** scenario 4 (`prio_inversion -n 250`, `-m none` default), QEMU
+  x86_64, `-s 6`, trace in `/dev/shmem`.
+- **Symptom:** some captures lost thousands of events, so `check` refused them
+  (exit 3).
+- **Buffers in question:** `use tracelogger` gives `-k` (kernel buffers per
+  CPU, default 8 of ~16k) and `-b` (tracelogger buffers, default 64 of ~11k).
+
+| How captured | tracelogger buffers | Captures with drops |
+|---|---|---|
+| `kevlens run` (first A/B) | defaults | 4 of 20 |
+| `kevlens run`, interleaved | defaults | 7 of 16 |
+| `kevlens run`, interleaved | `-k 128 -b 512` | 0 of 16 |
+| `kevlens run`, new default | `-k 128 -b 512` | 0 of 20 |
+| `kevlens-capture` in a loop on the target | defaults, `-k 32`, `-k 64 -b 256`, `-k 128 -b 512` | 0 of 8 each |
+
+The last row did not reproduce the drops at all, even with the defaults, and
+we have not found why captures driven over `kevlens run` are different
+(uploading files first made no difference). The interleaved A/B through
+`kevlens run` is what the default change rests on. `-k 128` is about 2 MB of
+kernel memory per CPU; pass smaller values with `-t` on a small target.

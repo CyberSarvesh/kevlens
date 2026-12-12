@@ -6,6 +6,11 @@ All notable changes to kevlens. The format follows
 
 ## [Unreleased]
 
+### Changed
+- `kevlens-capture` now gives `tracelogger` bigger buffers by default
+  (`-k 128 -b 512`); with its own defaults the kernel dropped events on our
+  target. `-t` (or `kevlens run --tracelogger-args`) overrides.
+
 ### Added
 - `kevlens fix` (optional, `kevlens[ai]`): builds a prompt from the failing
   sections' evidence and one source file, writes a diagnosis and a patch,
