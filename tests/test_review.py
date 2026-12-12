@@ -1,0 +1,109 @@
+"""Faults found by reading the core; each test failed before its fix."""
+import gzip
+import json
+
+import pytest
+
+from kevlens import SCHEMA
+from kevlens.analysis import analyze
+from kevlens.contracts import load as load_contracts
+from kevlens.contracts import parse
+from kevlens.errors import ContractError, TraceError
+from kevlens.sections import percentile
+from kevlens.trace import load
+
+HEADER = {"k": "header", "schema": SCHEMA, "cycles_per_sec": 1_000_000, "cpus": 1}  # 1 cycle = 1 µs
+
+
+def running(t):
+    return {"t": t, "c": 0, "k": "th", "p": 5, "tid": 1, "st": "RUNNING", "pr": 10}
+
+
+def write(tmp_path, events):
+    p = tmp_path / "t.jsonl"
+    p.write_text("".join(json.dumps(x) + "\n" for x in [HEADER, *events]))
+    return p
+
+
+def loop(hang_until):
+    ev = [running(0), {"t": 1, "c": 0, "k": "kl_name", "id": 1, "name": "loop"}]
+    for i in range(5):
+        ev += [{"t": 100 + i * 100, "c": 0, "k": "kl_b", "id": 1, "seq": i},
+               {"t": 110 + i * 100, "c": 0, "k": "kl_e", "id": 1, "seq": i}]
+    return ev + [{"t": 700, "c": 0, "k": "kl_b", "id": 1, "seq": 5}, running(hang_until)]
+
+
+@pytest.mark.parametrize("limit", ["deadline_us", "max_exec_us", "max_response_us"])
+def test_a_hung_execution_fails(tmp_path, limit):
+    r = analyze(load(write(tmp_path, loop(1_000_000))),
+                parse({"version": 1, "sections": {"loop": {limit: 1000}}}))
+    assert not r.passed
+    assert any("never finished" in c.detail for c in r.sections[0].checks)
+
+
+def test_an_execution_cut_off_within_its_deadline_still_passes(tmp_path):
+    r = analyze(load(write(tmp_path, loop(900))),
+                parse({"version": 1, "sections": {"loop": {"deadline_us": 1000, "max_exec_us": 1000}}}))
+    assert r.passed
+
+
+def test_p999_is_the_nearest_rank():
+    assert percentile(list(range(1, 1001)), 99.9) == 999
+
+
+@pytest.mark.parametrize("value", [float("nan"), float("inf")])
+def test_limits_must_be_finite(value):
+    with pytest.raises(ContractError, match="finite"):
+        parse({"version": 1, "sections": {"loop": {"deadline_us": value}}})
+
+
+def test_a_section_listed_twice_is_an_error(tmp_path):
+    p = tmp_path / "k.yaml"
+    p.write_text("version: 1\nsections:\n  loop: {deadline_us: 1}\n  loop: {min_executions: 1}\n")
+    with pytest.raises(ContractError, match="twice"):
+        load_contracts(p)
+
+
+@pytest.mark.parametrize("event", [
+    5, {"c": 0, "k": "th"}, {"t": 1, "c": 0, "k": "kl_b", "id": 1},
+    {"t": 1, "c": 0, "k": "th", "p": 5, "tid": 1, "st": "RUNNING", "pr": "<img src=x>"},
+])
+def test_damaged_events_are_a_clean_error(tmp_path, event):
+    with pytest.raises(TraceError, match="not a kevlens event"):
+        load(write(tmp_path, [event]))
+
+
+def test_a_truncated_gzip_is_a_clean_error(tmp_path):
+    p = tmp_path / "t.jsonl.gz"
+    p.write_bytes(gzip.compress(write(tmp_path, loop(900)).read_bytes())[:40])
+    with pytest.raises(TraceError, match="cannot read"):
+        load(p)
+
+
+def test_an_uncontended_lock_is_not_blamed_for_a_later_wait(tmp_path):
+    from kevlens.blocking import find_waits
+
+    call = {"c": 0, "name": "SYNC_MUTEX_LOCK", "w": [0x1000, 0x10000000, 0]}
+    ev = [running(0), {"t": 1, "k": "ke", **call}, {"t": 2, "k": "kx", **call},
+          {**running(3), "st": "CONDVAR"}, {**running(4), "st": "MUTEX"}, running(9)]
+    assert [w for w in find_waits(load(write(tmp_path, ev))) if w.kind == "mutex"] == []
+
+
+def test_ui_refuses_a_foreign_host_name():
+    import threading
+    import urllib.error
+    import urllib.request
+    from http.server import ThreadingHTTPServer
+
+    from kevlens.ui.server import make_handler
+
+    httpd = ThreadingHTTPServer(("127.0.0.1", 0), make_handler({}))
+    threading.Thread(target=httpd.serve_forever, daemon=True).start()
+    url = f"http://127.0.0.1:{httpd.server_address[1]}/api/runs"
+    try:
+        assert urllib.request.urlopen(url).status == 200
+        with pytest.raises(urllib.error.HTTPError, match="403"):
+            urllib.request.urlopen(urllib.request.Request(url, headers={"Host": "evil.example"}))
+    finally:
+        httpd.shutdown()
+        httpd.server_close()
