@@ -208,7 +208,7 @@ or capture on the target yourself (`kevlens-capture -s 10 ./my_app`) and run
 ## Ask a model for a fix (optional)
 
 ```bash
-export GEMINI_API_KEY=...          # or ANTHROPIC_API_KEY, in your own shell
+echo 'GEMINI_API_KEY=...' > .env   # git-ignored; or export it in your shell (see .env.example)
 kevlens fix run.jsonl.gz -c kevlens.yaml --source my_loop.c
 ```
 
@@ -231,6 +231,9 @@ shows up as a failing check.
   `--provider gemini|anthropic` or `$KEVLENS_PROVIDER`. With no key it says so
   and exits 2. The model is `--model`, else `$KEVLENS_MODEL`, else
   `gemini-4-hydrogen` or `claude-opus-5-5`.
+- **Where the key lives:** the shell environment, or a `.env` file in the folder
+  you run from (`.env` is git-ignored; `.env.example` shows the format). Only
+  the keys above are read from it, and a variable already set in the shell wins.
 - **Gemini data use:** Google's terms say content sent on the free (unpaid)
   tier may be used to improve its products and read by human reviewers; paid
   use is not. Look at `--prompt-only` first, and do not send code you cannot

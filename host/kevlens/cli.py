@@ -334,6 +334,8 @@ def cmd_fix(args) -> int:
         print("kevlens: nothing to fix: every section passed" if not args.section
               else f"kevlens: nothing to fix: no section named {args.section!r} failed")
         return EXIT_PASS
+    if not args.prompt_only:
+        fx.load_env_file()
     name, source = fx.read_source(args.source)
     prompt = fx.build_prompt(evidence, name, source)
     if args.prompt_only:

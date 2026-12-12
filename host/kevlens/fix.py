@@ -10,7 +10,7 @@ kevlens.result/1 JSON) and the source file are sent to the model provider.
 Use ``--prompt-only`` to see exactly what would be sent, and to use any
 other model yourself. Two providers: Anthropic (``pip install 'kevlens[ai]'``
 and ANTHROPIC_API_KEY, or a sign-in the SDK can find) or Gemini (a key in
-GEMINI_API_KEY; plain HTTPS from the standard library, nothing to install).
+GEMINI_API_KEY, from the environment or a .env file; plain HTTPS from the standard library, nothing to install).
 """
 from __future__ import annotations
 
@@ -98,6 +98,32 @@ def split_reply(text: str) -> tuple[str, str | None]:
         patch += "\n"
     diag = (text[:m.start()] + text[m.end():]).strip()
     return diag, patch
+
+
+ENV_KEYS = ("GEMINI_API_KEY", "GOOGLE_API_KEY", "ANTHROPIC_API_KEY", "KEVLENS_PROVIDER", "KEVLENS_MODEL")
+
+
+def load_env_file(path: str = ".env") -> list[str]:
+    """Read KEY=value lines from a .env file into os.environ, for the keys
+    kevlens fix knows about only. A variable already set in the real
+    environment wins. Values are never printed. Returns the names it set."""
+    p = Path(path)
+    if not p.is_file():
+        return []
+    set_names = []
+    for line in p.read_text(encoding="utf-8", errors="replace").splitlines():
+        line = line.strip()
+        if not line or line.startswith("#") or "=" not in line:
+            continue
+        key, _, val = line.partition("=")
+        key = key.strip().removeprefix("export ").strip()
+        val = val.strip()
+        if len(val) >= 2 and val[0] == val[-1] and val[0] in "\"'":
+            val = val[1:-1]
+        if key in ENV_KEYS and val and key not in os.environ:
+            os.environ[key] = val
+            set_names.append(key)
+    return set_names
 
 
 def _anthropic_creds() -> bool:

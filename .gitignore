@@ -45,3 +45,8 @@ reports/
 .DS_Store
 Thumbs.db
 desktop.ini
+
+# local secrets: never commit
+.env
+.env.*
+!.env.example

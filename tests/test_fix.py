@@ -167,3 +167,16 @@ def test_gemini_blocked_or_cut_off_answers_are_errors():
     with pytest.raises(Exception, match="stopped early"):
         fx.gemini_text({"candidates": [{"finishReason": "SAFETY", "content": {"parts": [{"text": "x"}]}}]})
     assert fx.gemini_text({"candidates": [{"finishReason": "STOP", "content": {"parts": [{"text": "a"}, {"text": "b"}]}}]}) == "ab"
+
+
+def test_env_file_sets_known_keys_without_overriding_real_env(monkeypatch, tmp_path):
+    for k in fx.ENV_KEYS:
+        monkeypatch.delenv(k, raising=False)
+    monkeypatch.setenv("KEVLENS_MODEL", "from-shell")
+    f = tmp_path / ".env"
+    f.write_text("# c\nexport GEMINI_API_KEY='abc123'\nKEVLENS_MODEL=from-file\nPATH=/evil\nANTHROPIC_API_KEY=\n")
+    names = fx.load_env_file(str(f))
+    import os
+    assert names == ["GEMINI_API_KEY"] and os.environ["GEMINI_API_KEY"] == "abc123"
+    assert os.environ["KEVLENS_MODEL"] == "from-shell" and os.environ["PATH"] != "/evil"
+    assert fx.load_env_file(str(tmp_path / "missing")) == []
