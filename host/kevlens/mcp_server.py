@@ -41,7 +41,7 @@ def tool_explain(trace: str, contracts: str | None = None, section: str | None =
     for s in d["sections"]:
         if section and s["name"] != section:
             continue
-        if s["status"] == "pass" and not section:
+        if s["status"] != "FAIL" and not section:
             continue
         out.append({
             "section": s["name"],
@@ -61,6 +61,9 @@ def tool_diff(base: str, new: str, contracts: str | None = None) -> dict:
     from .diff import compare, to_dict
 
     a, b = _analyse(base, contracts), _analyse(new, contracts)
+    for path, rr in ((base, a), (new, b)):
+        if not rr.trace_ok:  # same refusal as `kevlens diff`
+            raise KevlensError(f"{path} is unusable (dropped events or no data); nothing compared")
     return to_dict(compare(a, b))
 
 

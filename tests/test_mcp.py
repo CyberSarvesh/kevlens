@@ -80,3 +80,26 @@ def test_diff_two_captures():
 
     _, (res,) = _run(go)
     assert isinstance(_payload(res), dict)
+
+
+def test_explain_leaves_out_sections_that_passed():
+    from kevlens.mcp_server import tool_explain
+
+    inherit = str(ROOT / "tests" / "golden" / "c004-prio-inversion-inherit.jsonl.gz")
+    out = tool_explain(inherit, str(ROOT / "scenarios" / "04-priority-inversion" / "kevlens.yaml"))
+    assert out["passed"] and out["sections"] == []
+
+
+def test_diff_refuses_a_trace_with_dropped_events(tmp_path):
+    import gzip
+
+    from kevlens.errors import KevlensError
+    from kevlens.mcp_server import tool_diff
+
+    good = ROOT / "tests" / "golden" / "c004-prio-inversion-none.jsonl.gz"
+    lossy = tmp_path / "lossy.jsonl"
+    with gzip.open(good, "rt", encoding="utf-8") as f:
+        text = f.read()
+    lossy.write_text(text + '{"t":1,"c":0,"k":"drop","n":7}\n', encoding="utf-8")
+    with pytest.raises(KevlensError, match="unusable"):
+        tool_diff(str(good), str(lossy))
