@@ -169,7 +169,7 @@ def compare(base: RunResult, new: RunResult, threshold_pct: float = 10.0, floor_
         for d in sd.deltas:
             if d.regressed:
                 sd.reasons.append(f"{dict(METRICS)[d.metric]} {d.stat} {_fmt(d.base)} → {_fmt(d.new)}"
-                                  f" (+{_fmt(d.delta)}, +{d.pct:.0f}%)")
+                                  f" (+{_fmt(d.delta)}" + (f", +{d.pct:.0f}%)" if d.pct is not None else ")"))
         nb, nn = len(b.misses), len(n.misses)
         miss_noise = abs(len(ctl.misses) - nb) if ctl is not None else 0
         if nn - nb > max(2, nb * threshold_pct / 100.0, 2 * miss_noise):

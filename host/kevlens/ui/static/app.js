@@ -446,7 +446,7 @@ const Diagram = {
       for (const [s, e, st, pr, cpu] of ln.segs) {
         const xa = X(s), xb = Math.max(X(e), xa + .6), w = xb - xa;
         const lev = st === "RUNNING" ? yh : st === "READY" ? ym : yl;
-        const data = `data-k="seg" data-st="${st}" data-pr="${pr ?? ""}" data-cpu="${cpu ?? ""}" data-s="${s}" data-e="${e}" data-th="${esc(ln.id)}"`;
+        const data = `data-k="seg" data-st="${esc(st)}" data-pr="${pr ?? ""}" data-cpu="${cpu ?? ""}" data-s="${s}" data-e="${e}" data-th="${esc(ln.id)}"`;
         if (st === "RUNNING") o.push(`<rect class="seg" ${data} x="${xa}" y="${yh}" width="${w}" height="${yl - yh}" fill="${col}" opacity=".82"/>`);
         else if (st === "READY") o.push(`<rect class="seg" ${data} x="${xa}" y="${ym}" width="${w}" height="${yl - ym}" fill="url(#hReady)"/>`);
         else if (BLOCKED.has(st)) o.push(`<rect class="seg" ${data} x="${xa}" y="${yl - 10}" width="${w}" height="10" fill="url(#hBlock)"/>`);

@@ -102,6 +102,8 @@ def find_waits(tr: Trace) -> list[Wait]:
                 pending_lock[e["ctx"]] = (f"0x{addr:x}", w[2], w[3])
             elif len(w) >= 3:
                 pending_lock[e["ctx"]] = (f"0x{w[0]:x}", w[1], w[2])
+        elif k == "kx" and e.get("name") == MUTEX_LOCK and e.get("ctx"):
+            pending_lock.pop(e["ctx"], None)    # returned; later waits are not for this object
         elif k == "sm" and e.get("ctx"):
             pending_send[e["ctx"]] = (e["rcvid"], e["p"], e["t"])
         elif k == "rm" and e.get("ctx"):

@@ -437,6 +437,9 @@ def make_handler(runs: dict):
             u = urlparse(self.path)
             q = {k: v[0] for k, v in parse_qs(u.query).items()}
             parts = [p for p in u.path.split("/") if p]
+            host = (self.headers.get("Host") or "").rsplit(":", 1)[0]
+            if host not in ("127.0.0.1", "localhost", "[::1]"):
+                return self._json({"error": "kevlens ui answers only to localhost"}, 403)
             try:
                 if u.path in STATIC:
                     name, ctype = STATIC[u.path]
