@@ -47,7 +47,7 @@ jobs:
           done
           kill $ui || true
           if [ $ok != 1 ]; then cat ui.log; exit 1; fi
-          python -c 'import json; n = len(json.load(open("runs.json"))); print(n, "captures served"); assert n == 10'
+          python -c 'import json; n = len(json.load(open("runs.json"))); print(n, "captures served"); assert n == 12'
 
   # The composite action in action.yml, used the way another QNX project would.
   action:
