@@ -388,3 +388,18 @@ kernel memory per CPU; pass smaller values with `-t` on a small target.
 - **`kevlens diff`:** `high_ctrl` BETTER (misses 188 → 0, inversions 240 → 0);
   `med_hog` WORSE, so the command exits 1. Expected: priority inheritance
   makes `med` wait.
+
+## Captures C-013 · a thread measured without its marks (2026-12-14)
+- **What:** golden captures C-004, the `high` thread checked twice: by its
+  `kevlens_begin/release` marks, and by its kernel states alone
+  (`threads: {prio_inversion/high: ...}`, job = wake-up to next NANOSLEEP).
+- **Agreement:** where a job holds exactly one instrumented execution, it
+  starts 12 µs (none) / 47 µs (inherit) before the begin mark and ends 15 /
+  29 µs after the end mark at the median; the largest gap is 551 µs.
+- **Differences, both expected:** without inheritance 13 jobs hold two
+  executions (the loop was already late, so it never slept): 236 jobs, 190
+  misses, against 250 executions and 216 misses. The last execution is not a
+  job: the thread exits instead of sleeping.
+- **Response time** is shorter without marks, by the time the release waits for
+  the clock tick (p50 2834 µs against 1813 µs with inheritance): the kernel
+  cannot know when the program meant to wake.

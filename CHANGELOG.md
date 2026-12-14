@@ -29,6 +29,9 @@ All notable changes to kevlens. The format follows
 - `kevlens-capture -h` stopped short of the exit codes.
 
 ### Added
+- Contracts on threads (`threads:`): deadlines and limits for programs that do
+  not use `kevlens.h`, measured from the thread's wake-up to its next sleep or
+  receive.
 - `kevlens fix` (optional, `kevlens[ai]`): builds a prompt from the failing
   sections' evidence and one source file, writes a diagnosis and a patch,
   never applies it. `--prompt-only` shows what would be sent. Works with

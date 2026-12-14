@@ -106,6 +106,37 @@ no longer runs also regress. See `scenarios/07-regression`.
 | 2 | usage error or invalid contract file |
 | 3 | the trace is unusable (missing, malformed, or the kernel dropped events; `--allow-drops` downgrades drops to a warning) |
 
+## Threads that are not instrumented
+
+The kernel trace records every thread's state changes, so a thread can be
+checked in a program that never included `kevlens.h`:
+
+```yaml
+version: 1
+threads:
+  prio_inversion/high:        # process/thread, or process/tid N
+    idle: NANOSLEEP           # the state it waits for work in (the default)
+    deadline_us: 7000         # from waking to going back to sleep
+    min_executions: 100
+```
+
+One **job** is: the thread leaves its idle state (release), first runs
+(begin) and returns to the idle state (end). Use `idle: NANOSLEEP` for a loop
+that sleeps until its next period, `idle: RECEIVE` for a server or a loop
+driven by pulses, or a list of states. Waiting for anything else (a mutex, a
+reply) is part of the job. Misses are explained like any section's.
+
+Thread names are the ones set with `pthread_setname_np()`; a name matching two
+threads is an error. `period_us`, `tick_wait` and `after_tick` do not apply.
+
+What it cannot see, compared with `kevlens_begin()` / `kevlens_release()`:
+
+- **A late timer.** The release is the wake-up, so time between the moment the
+  loop meant to wake and the kernel waking it is not counted.
+- **Overruns.** A loop already late for its next period does not sleep, so two
+  jobs are measured as one long one (13 times in capture C-004, C-013).
+- **The last job** before a thread exits is not counted.
+
 ## Executions that never finish
 
 An execution with a begin and no end has no response time. If it was already
