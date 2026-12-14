@@ -281,7 +281,8 @@ def describe_wait(tr: Trace, w: Wait, lo: int | None = None, hi: int | None = No
         s += f", which waited for {tr.thread_label(k)}" + (f" (prio {bp})" if bp is not None else "")
     parts = [f"{'along that chain they' if w.chain else 'it'} ran {tr.us(w.holder_running):.0f} µs"]
     if w.boosted_to is not None and hp is not None and w.boosted_to > hp:
-        parts[-1] += f" at inherited priority {w.boosted_to}"
+        boost = "the ceiling" if w.protocol == "ceiling" else "inherited"
+        parts[-1] += f" at {boost} priority {w.boosted_to}"
     if w.holder_ready:
         parts.append(f"{'were' if w.chain else 'was'} ready but preempted {tr.us(w.holder_ready):.0f} µs")
     s += "; " + ", ".join(parts)

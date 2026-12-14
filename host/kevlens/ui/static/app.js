@@ -578,7 +578,7 @@ function renderStory(host, ex) {
       }
       right += `<div style="color:var(--graphite);margin-top:4px">${fmt(w.inverted_us)} of priority inversion in this wait.</div></div>`;
     } else if (w.boosted_to != null && w.holder_prio != null && w.boosted_to > w.holder_prio) {
-      right += `<div class="inherit">The holder ran at inherited priority <b>${w.boosted_to}</b> (its own is ${w.holder_prio}), so nothing below the waiter got in. No inversion.</div>`;
+      right += `<div class="inherit">The holder ran at ${w.protocol === "ceiling" ? "the mutex's ceiling" : "inherited"} priority <b>${w.boosted_to}</b> (its own is ${w.holder_prio}), so nothing below the waiter got in. No inversion.</div>`;
     } else {
       right += `<div class="inherit">No thread below the waiter's priority ran in the holder's place: plain blocking, not inversion.</div>`;
     }
