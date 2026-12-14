@@ -408,6 +408,12 @@ kernel memory per CPU; pass smaller values with `-t` on a small target.
   (`c013-bare-no-kevlens-h`, no `kl_*` events) fails the thread contract:
   201 misses of 236 jobs, all by priority inversion, naming `med`.
 
+- **Server threads (`idle: RECEIVE`), on golden C-006:** `msg_chain/gateway`
+  has 250 jobs for 250 requests; `msg_chain/worker` 250 with default channels
+  (median response 881 µs, against 875 µs by its marks) and 243 with the
+  fixed-priority channel, where it falls behind and a queued message runs two
+  requests together.
+
 ## Captures C-014 · a priority-ceiling mutex (2026-12-14)
 - **What:** scenario 9, `ceiling` and `ceiling -m none`, one run each.
 - **Result:** ceiling 30: 0 misses, worst response 4368 µs, 242 waits of
@@ -416,9 +422,9 @@ kernel memory per CPU; pass smaller values with `-t` on a small target.
 - **Flags:** the `SYNC_MUTEX_LOCK` entry carries `_NTO_SYNC_PRIOCEILING`
   (0x20000000) in the count word; the kernel is called for every lock of a
   ceiling mutex, contended or not.
-- **The boost is not an event.** No THREADY/THRUNNING follows the lock; the
-  holder's priority 30 first appears at its next state change (965 µs later
-  in the sample inspected). Until then kevlens shows the holder at its old
+- **The boost is not an event.** None of `low`'s 250 locks is followed by a
+  state record of `low` within 10 µs; the next one, which carries priority
+  30, comes 43 µs later at the earliest and 865 µs at the median. Until then kevlens shows the holder at its old
   priority. No inversion is derived from that: inversion is only counted
   while the holder is READY, and those records carry 30.
 - **Above the ceiling:** `pthread_mutex_lock()` from priority 40 returned 22

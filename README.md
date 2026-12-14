@@ -208,7 +208,7 @@ or capture on the target yourself (`kevlens-capture -s 10 ./my_app`) and run
 ## Without changing the program
 
 The kernel already records every thread's state, so a thread can be checked in
-a program that never included `kevlens.h`, a driver or a service too:
+a program that never included `kevlens.h`, a server waiting for messages too:
 
 ```yaml
 version: 1
@@ -365,7 +365,7 @@ the captures showed, including the mistakes along the way.
   identical timestamps (`tools/check-export.py`).
 - Execution times from the trace agree with the program's own `ClockCycles()`
   measurement (314.7 vs 315.2 µs mean on C-003).
-- 185 tests, including golden tests that pin the verdicts and explanations
+- 186 tests, including golden tests that pin the verdicts and explanations
   of sixteen real captures, and a CI step that checks the scenario contracts'
   exit codes on them through the command line (the stress scenario has no
   committed capture).

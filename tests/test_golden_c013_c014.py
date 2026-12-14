@@ -26,6 +26,21 @@ def test_c013_a_program_without_kevlens_h_fails_its_thread_contract():
     assert "med (prio 20)" in r.trace_checks[-1].detail
 
 
+def test_server_threads_measured_without_marks_on_c006():
+    """idle: RECEIVE on real server threads: one job per request."""
+    spec = {"version": 1, "sections": {"worker_job": {}},
+            "threads": {"msg_chain/worker": {"idle": "RECEIVE"}, "msg_chain/gateway": {"idle": "RECEIVE"}}}
+    jobs, p50 = {}, {}
+    for run in ("inherit", "fixed"):
+        r = analyze(load(GOLDEN / f"c006-msg-chain-{run}.jsonl.gz"), parse(spec))
+        for s in r.sections:
+            jobs[run, s.name] = len(s.section.instances)
+            p50[run, s.name] = s.stats["response" if "response" in s.stats else "exec"].p50
+    assert jobs["inherit", "msg_chain/worker"] == jobs["inherit", "msg_chain/gateway"] == 250
+    assert (jobs["fixed", "msg_chain/worker"], jobs["fixed", "msg_chain/gateway"]) == (243, 250)
+    assert abs(p50["inherit", "msg_chain/worker"] - p50["inherit", "worker_job"]) < 10
+
+
 def test_c014_the_ceiling_keeps_the_medium_thread_off_the_holder():
     r = analyze(load(GOLDEN / "c014-ceiling-on.jsonl.gz"), load_contracts(CEILING))
     assert r.passed and r.inversions.count == 0
