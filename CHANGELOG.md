@@ -29,6 +29,8 @@ All notable changes to kevlens. The format follows
 - `kevlens-capture -h` stopped short of the exit codes.
 
 ### Added
+- Scenario 9: a priority-ceiling (`PTHREAD_PRIO_PROTECT`) mutex across two
+  CPUs, with captures; explanations call its boost the ceiling priority.
 - Contracts on threads (`threads:`): deadlines and limits for programs that do
   not use `kevlens.h`, measured from the thread's wake-up to its next sleep or
   receive.

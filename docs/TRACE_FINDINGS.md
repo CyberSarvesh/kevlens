@@ -403,3 +403,24 @@ kernel memory per CPU; pass smaller values with `-t` on a small target.
 - **Response time** is shorter without marks, by the time the release waits for
   the clock tick (p50 2834 µs against 1813 µs with inheritance): the kernel
   cannot know when the program meant to wake.
+- **A program with no marks at all:** `prio_inversion.c` built with
+  `-DKEVLENS_DISABLE` and captured with `kevlens run`
+  (`c013-bare-no-kevlens-h`, no `kl_*` events) fails the thread contract:
+  201 misses of 236 jobs, all by priority inversion, naming `med`.
+
+## Captures C-014 · a priority-ceiling mutex (2026-12-14)
+- **What:** scenario 9, `ceiling` and `ceiling -m none`, one run each.
+- **Result:** ceiling 30: 0 misses, worst response 4368 µs, 242 waits of
+  `high`, every one `protocol ceiling` with the holder at 30. No protocol:
+  248 misses of 250, all by priority inversion.
+- **Flags:** the `SYNC_MUTEX_LOCK` entry carries `_NTO_SYNC_PRIOCEILING`
+  (0x20000000) in the count word; the kernel is called for every lock of a
+  ceiling mutex, contended or not.
+- **The boost is not an event.** No THREADY/THRUNNING follows the lock; the
+  holder's priority 30 first appears at its next state change (965 µs later
+  in the sample inspected). Until then kevlens shows the holder at its old
+  priority. No inversion is derived from that: inversion is only counted
+  while the holder is READY, and those records carry 30.
+- **Above the ceiling:** `pthread_mutex_lock()` from priority 40 returned 22
+  (`EINVAL`).
+

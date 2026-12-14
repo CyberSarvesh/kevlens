@@ -20,7 +20,7 @@ number; this gives you the cause.
 |---|---|
 | **Tested on** | QNX SDP 8.0 (Build 141), QNX 8.0.0 under QEMU x86_64 (2 CPUs) |
 | **Toolchain** | `qcc` with GCC 12.2.0 (`gcc_ntox86_64`); also cross-compiles for `aarch64le` (not yet run on ARM hardware) |
-| **QNX parts used** | instrumented kernel `procnto-smp-instr`, `tracelogger`, `libtraceparser`, user trace events, `TIMER_TOLERANCE` timers, pulses, `PTHREAD_PRIO_INHERIT` |
+| **QNX parts used** | instrumented kernel `procnto-smp-instr`, `tracelogger`, `libtraceparser`, user trace events, `TIMER_TOLERANCE` timers, pulses, `PTHREAD_PRIO_INHERIT` and `PTHREAD_PRIO_PROTECT` |
 | **Evidence** | [docs/QNX_EVIDENCE.md](docs/QNX_EVIDENCE.md) lists each use with the capture that shows it |
 | **Licence** | MIT |
 
@@ -205,6 +205,24 @@ shows the QNX 8.0 fix.
 or capture on the target yourself (`kevlens-capture -s 10 ./my_app`) and run
 `kevlens check run.jsonl` anywhere.
 
+## Without changing the program
+
+The kernel already records every thread's state, so a thread can be checked in
+a program that never included `kevlens.h`, a driver or a service too:
+
+```yaml
+version: 1
+threads:
+  prio_bare/high:          # process/thread
+    idle: NANOSLEEP        # where it waits for work; RECEIVE for servers
+    deadline_us: 7000      # from waking to going back to sleep
+```
+
+On scenario 4 built with `KEVLENS_DISABLE` this fails 201 of 236 jobs, all by
+priority inversion, naming `med` (C-013). It measures from the wake-up, so a
+late timer is not counted; [the limits](docs/CONTRACTS.md#threads-that-are-not-instrumented)
+are worth reading before relying on it.
+
 ## Ask a model for a fix (optional)
 
 ```bash
@@ -299,7 +317,7 @@ and failing.
 
 ## Scenarios
 
-Eight scenarios in [`scenarios/`](scenarios): a healthy baseline, six timing
+Nine scenarios in [`scenarios/`](scenarios): a healthy baseline, seven timing
 problems and a regression workflow, each with a contract and a README of what
 kevlens reported on real runs:
 
@@ -313,6 +331,7 @@ kevlens reported on real runs:
 | 6 | stress | CPU, file and message load; prio 40 passes, prio 8 fails blaming the hogs |
 | 7 | regression | base, candidate and control runs; `kevlens diff` flags the slower build only |
 | 8 | late timer wake-up | with the 1 ms tick 1914 of 2,000 executions miss; with a QNX 8.0 high-resolution timer (`TIMER_TOLERANCE`) 52 do |
+| 9 | priority ceiling, two CPUs | with a `PTHREAD_PRIO_PROTECT` mutex: passes, the holder at the ceiling priority; without: 248 of 250 miss by priority inversion |
 
 Example, scenario 4 without inheritance (golden C-004):
 
@@ -346,8 +365,8 @@ the captures showed, including the mistakes along the way.
   identical timestamps (`tools/check-export.py`).
 - Execution times from the trace agree with the program's own `ClockCycles()`
   measurement (314.7 vs 315.2 µs mean on C-003).
-- 167 tests, including golden tests that pin the verdicts and explanations
-  of thirteen real captures, and a CI step that checks the scenario contracts'
+- 185 tests, including golden tests that pin the verdicts and explanations
+  of sixteen real captures, and a CI step that checks the scenario contracts'
   exit codes on them through the command line (the stress scenario has no
   committed capture).
 - Priority inheritance, server priority inheritance, `THSEND` and the 1 ms
@@ -357,15 +376,15 @@ the captures showed, including the mistakes along the way.
 ## Status
 
 Works today, on QNX 8.0 under QEMU x86_64: instrumentation, capture, export,
-contracts, release-based latency split at the clock tick, miss explanations,
+contracts on marked sections and on unmarked threads, release-based latency
+split at the clock tick, miss explanations,
 mutex and message-passing blocking chains, priority-inversion detection,
-run-to-run regression checks, all eight scenarios, all five report formats
+run-to-run regression checks, all nine scenarios, all five report formats
 and CI. Not done yet:
 
 - testing on a Raspberry Pi 5: the target code cross-compiles for `aarch64le`
   with `-Werror` (SDP 8.0 Build 141) but has not run on ARM hardware;
-- lower memory use for very long captures (~780 MB for 830,000 events);
-- priority-ceiling mutexes are decoded but not yet exercised by a scenario.
+- lower memory use for very long captures (~780 MB for 830,000 events).
 
 ## What the instrumentation costs
 
