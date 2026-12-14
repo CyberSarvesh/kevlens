@@ -216,3 +216,27 @@ did not reproduce in a loop on the target is still unexplained.
 
 **Alternatives:** retrying a lossy capture (hides the cause and doubles the
 time); accepting drops with `--allow-drops` (judges a trace with holes in it).
+
+## D-019 · Thread contracts build ordinary sections from thread states
+
+A thread without `kevlens.h` is measured from the kernel's state records: a
+job starts when it leaves its idle state (NANOSLEEP unless the contract says
+otherwise) and ends when it returns. The result is a `Section`, so checks,
+explanations and reports need no second code path. Threads are matched by
+`process/thread` name, never by pid, so a contract holds across runs; a name
+matching two threads is an error. The release source is `wake`: it gets no
+clock-tick split, because the kernel cannot know when the program meant to
+wake.
+
+**Alternatives:** guessing the intended release from a period grid (an overrun
+shifts every later job); matching by pid (changes every run).
+
+## D-020 · An execution that never finished is a miss once it is overdue
+
+It has no response time, so it is kept apart from the measured executions and
+their statistics, and added to the miss count.
+
+**Alternatives:** ignoring it (a hung loop passes); giving it the trace end as
+its end (distorts every percentile with a number that depends on when the
+capture stopped).
+

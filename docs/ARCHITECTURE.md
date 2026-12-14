@@ -91,6 +91,7 @@ Python ≥ 3.10; PyYAML is the only required dependency (D-002, D-017). Each sta
 | `trace.py` | Load and validate an export; sort by time; names; attribute each event to the thread running on its CPU; per-thread state segments with priorities |
 | `contracts.py` | Parse and validate `kevlens.yaml` ([CONTRACTS.md](CONTRACTS.md)) |
 | `sections.py` | Pair begin/end; releases from marks, or a period grid with phase-step detection; per-execution latency and response |
+| `threads.py` | Sections for unmarked threads, built from their state segments: one job from wake-up to the return to the idle state (D-019) |
 | `analysis.py` | Contract checks and trace checks into one `RunResult` |
 | `explain.py` | Split each miss by thread state; who ran instead (for the 20 worst, D-013); main cause (D-008); per-CPU timeline with prefix sums for long windows |
 | `blocking.py` | Mutex waits from `SYNC_MUTEX_LOCK` (address, protocol, owner), message waits from send/receive events, chains up to four hops, inheritance and priority inversion (D-009) |
