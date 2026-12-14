@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 
-from . import __version__
+from . import __version__, threads
 from .contracts import Contracts, SectionContract
 from .sections import SEQ22, Instance, Section, Stat, apply_releases, collect, stat
 from .trace import Trace
@@ -173,6 +173,28 @@ def _section_checks(tr: Trace, sr: SectionResult) -> None:
                 "release-based checks assume the contract period"))
 
 
+def _result(tr: Trace, sec: Section, c: SectionContract | None) -> SectionResult:
+    """Statistics and contract checks of one section."""
+    from .ticks import split as tick_split
+
+    sr = SectionResult(sec, c)
+    if (sec.release_source in ("marks", "grid")
+            and tick_split(tr, sec) >= 0.9 * len(sec.instances)):
+        metrics = ("exec", "start_latency", "tick_wait", "after_tick", "response")
+    else:
+        metrics = ("exec", "start_latency", "response")
+    for metric in metrics:
+        s = stat(sec.values(metric))
+        if s:
+            sr.stats[metric] = s
+    per = sec.values("period")
+    if per:
+        sr.stats["period"] = stat([tr.us(p) for p in per])
+    if c:
+        _section_checks(tr, sr)
+    return sr
+
+
 def analyze(tr: Trace, contracts: Contracts | None, allow_drops: bool = False) -> RunResult:
     secs = collect(tr)
     results: list[SectionResult] = []
@@ -180,22 +202,14 @@ def analyze(tr: Trace, contracts: Contracts | None, allow_drops: bool = False) -
         sec = secs[sid]
         c = contracts.for_section(sid, sec.name) if contracts else None
         apply_releases(tr, sec, c.period_us if c else None, c.deadline_us if c else None)
-        sr = SectionResult(sec, c)
-        from .ticks import split as tick_split
+        results.append(_result(tr, sec, c))
 
-        if sec.has_releases and tick_split(tr, sec) >= 0.9 * len(sec.instances):
-            metrics = ("exec", "start_latency", "tick_wait", "after_tick", "response")
-        else:
-            metrics = ("exec", "start_latency", "response")
-        for metric in metrics:
-            s = stat(sec.values(metric))
-            if s:
-                sr.stats[metric] = s
-        per = sec.values("period")
-        if per:
-            sr.stats["period"] = stat([tr.us(p) for p in per])
-        if c:
-            _section_checks(tr, sr)
+    for n, c in enumerate(contracts.threads if contracts else []):
+        sec, why = threads.build(tr, c.name, c.idle, c.deadline_us, sid=-2 - n)
+        sr = _result(tr, sec, c)
+        if why:     # nothing to judge: say what was looked for instead of the usual hint
+            sr.checks[0] = Check("min_executions", "executions observed", c.min_executions, 0, "",
+                                 False, why)
         results.append(sr)
 
     rr = RunResult(tr, contracts, results)
@@ -231,6 +245,10 @@ def analyze(tr: Trace, contracts: Contracts | None, allow_drops: bool = False) -
             rr.warnings.append(
                 f"{s.name}: no release times, so the deadline is applied to execution time only; "
                 "add period_us or call kevlens_release() to count late starts")
+        if s.section.release_source == "wake" and s.section.instances:
+            rr.warnings.append(
+                f"{s.name}: not instrumented, so each job is timed from the moment the thread woke; "
+                "a timer that fires late is not counted. kevlens_release() records the intended time.")
         if s.section.unmarked:
             rr.warnings.append(f"{s.name}: {s.section.unmarked} execution(s) had no release mark; "
                                "their response time is their execution time")

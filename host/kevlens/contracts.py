@@ -29,6 +29,14 @@ Limit keys have the form ``<stat>_<metric>_us`` where ``stat`` is one of
 
 Release times come from ``kevlens_release()`` marks when the program logs
 them, otherwise from the ``period_us`` grid.
+
+A top-level ``threads:`` mapping puts limits on threads of programs that were
+not instrumented (see threads.py)::
+
+    threads:
+      motor_ctl/control:          # process/thread, or process/tid N
+        idle: NANOSLEEP           # the state it waits for work in
+        deadline_us: 1000         # finish within this long after waking
 """
 from __future__ import annotations
 
@@ -40,6 +48,7 @@ from pathlib import Path
 import yaml
 
 from .errors import ContractError
+from .trace import BLOCKED_STATES
 
 STATS = ("max", "p50", "p90", "p99", "p999")
 METRICS = ("exec", "start_latency", "tick_wait", "after_tick", "response", "period")
@@ -80,6 +89,7 @@ class SectionContract:
     min_executions: int = 1
     description: str = ""
     limits: list[Limit] = field(default_factory=list)
+    idle: tuple[str, ...] = ("NANOSLEEP",)      # thread contracts only
 
     def matches(self, sid: int, sname: str) -> bool:
         return self.name == sname or self.name == f"#{sid}"
@@ -90,6 +100,7 @@ class Contracts:
     path: str
     sections: list[SectionContract]
     priority_inversion_max_us: float | None = None
+    threads: list[SectionContract] = field(default_factory=list)
 
     def for_section(self, sid: int, sname: str) -> SectionContract | None:
         return next((c for c in self.sections if c.matches(sid, sname)), None)
@@ -114,6 +125,7 @@ def parse(data, path: str = "<contracts>") -> Contracts:
         raise ContractError(f"{path}: unsupported or missing 'version' (expected 1)",
                             "add 'version: 1' at the top of the file")
     secs = data.get("sections", {})
+    threads = data.get("threads", {})
     pi = data.get("priority_inversion")
     pi_max = None
     if pi is not None:
@@ -121,44 +133,72 @@ def parse(data, path: str = "<contracts>") -> Contracts:
             raise ContractError(f"{path}: priority_inversion must be a mapping with max_us",
                                 "example: priority_inversion: {max_us: 0}")
         pi_max = _num(pi["max_us"], f"{path}: priority_inversion", "max_us")
-    if pi is None and (not isinstance(secs, dict) or not secs):
+    if not isinstance(threads, dict):
+        raise ContractError(f"{path}: 'threads' must map process/thread names to their limits")
+    if pi is None and not threads and (not isinstance(secs, dict) or not secs):
         raise ContractError(f"{path}: 'sections' must map section names to their limits",
                             "see the example in docs/CONTRACTS.md")
     if not isinstance(secs, dict):
         raise ContractError(f"{path}: 'sections' must map section names to their limits")
-    unknown_top = set(data) - {"version", "sections", "priority_inversion"}
+    unknown_top = set(data) - {"version", "sections", "threads", "priority_inversion"}
     if unknown_top:
         raise ContractError(f"{path}: unknown top-level key(s): {', '.join(sorted(unknown_top))}")
 
-    out = []
-    for name, body in secs.items():
-        where = f"{path}: section {name!r}"
-        if not isinstance(body, dict):
-            raise ContractError(f"{where}: expected a mapping of limits")
-        sc = SectionContract(name=str(name))
-        for key, v in body.items():
-            m = LIMIT_RE.match(str(key))
-            if m:
-                sc.limits.append(Limit(key, m.group(1), m.group(2), _num(v, where, key)))
-            elif key == "period_us":
-                sc.period_us = _num(v, where, key)
-                if sc.period_us == 0:
-                    raise ContractError(f"{where}: period_us must be greater than 0")
-            elif key == "deadline_us":
-                sc.deadline_us = _num(v, where, key)
-            elif key == "allowed_misses":
-                sc.allowed_misses = int(_num(v, where, key, integer=True))
-            elif key == "min_executions":
-                sc.min_executions = int(_num(v, where, key, integer=True))
-            elif key == "description":
-                sc.description = str(v)
-            else:
-                raise ContractError(
-                    f"{where}: unknown key {key!r}",
-                    "valid keys: " + ", ".join(sorted(PLAIN_KEYS)) +
-                    ", or limits like max_exec_us, p99_response_us, max_start_latency_us")
-        out.append(sc)
-    return Contracts(path, out, pi_max)
+    out = [_section(f"{path}: section {name!r}", str(name), body) for name, body in secs.items()]
+    by_thread = [_thread(f"{path}: thread {name!r}", str(name), body) for name, body in threads.items()]
+    both = sorted({c.name for c in out} & {c.name for c in by_thread})
+    if both:
+        raise ContractError(f"{path}: {both[0]!r} is both a section and a thread")
+    return Contracts(path, out, pi_max, by_thread)
+
+
+def _thread(where: str, name: str, body) -> SectionContract:
+    if "/" not in name:
+        raise ContractError(f"{where}: name threads as process/thread or process/tid N")
+    if not isinstance(body, dict):
+        raise ContractError(f"{where}: expected a mapping of limits")
+    body = dict(body)
+    idle = body.pop("idle", "NANOSLEEP")
+    idle = [idle] if isinstance(idle, str) else idle
+    if not (isinstance(idle, list) and idle and all(s in BLOCKED_STATES for s in idle)):
+        raise ContractError(f"{where}: idle must be a blocked thread state or a list of them",
+                            "for example NANOSLEEP or RECEIVE")
+    if "period_us" in body:
+        raise ContractError(f"{where}: period_us does not apply to threads; a job is released "
+                            "when the thread wakes", "limit the observed period with p99_period_us")
+    sc = _section(where, name, body)
+    if any(lim.metric in ("tick_wait", "after_tick") for lim in sc.limits):
+        raise ContractError(f"{where}: tick_wait and after_tick need release times from kevlens.h")
+    sc.idle = tuple(idle)
+    return sc
+
+
+def _section(where: str, name: str, body) -> SectionContract:
+    if not isinstance(body, dict):
+        raise ContractError(f"{where}: expected a mapping of limits")
+    sc = SectionContract(name=name)
+    for key, v in body.items():
+        m = LIMIT_RE.match(str(key))
+        if m:
+            sc.limits.append(Limit(key, m.group(1), m.group(2), _num(v, where, key)))
+        elif key == "period_us":
+            sc.period_us = _num(v, where, key)
+            if sc.period_us == 0:
+                raise ContractError(f"{where}: period_us must be greater than 0")
+        elif key == "deadline_us":
+            sc.deadline_us = _num(v, where, key)
+        elif key == "allowed_misses":
+            sc.allowed_misses = int(_num(v, where, key, integer=True))
+        elif key == "min_executions":
+            sc.min_executions = int(_num(v, where, key, integer=True))
+        elif key == "description":
+            sc.description = str(v)
+        else:
+            raise ContractError(
+                f"{where}: unknown key {key!r}",
+                "valid keys: " + ", ".join(sorted(PLAIN_KEYS)) +
+                ", or limits like max_exec_us, p99_response_us, max_start_latency_us")
+    return sc
 
 
 class _NoDuplicates(yaml.SafeLoader):

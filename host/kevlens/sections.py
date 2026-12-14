@@ -117,14 +117,14 @@ class Section:
     max_early_us: float = 0.0
     phase_shifts: list["PhaseShift"] = field(default_factory=list)
     release_marks: dict[int, int] = field(default_factory=dict)  # seq22 -> release (cycles)
-    release_source: str = "begin"   # "marks", "grid" or "begin"
+    release_source: str = "begin"   # "marks", "grid", "wake" (threads.py) or "begin"
     unmarked: int = 0               # executions without a release mark (marks mode)
     unfinished: list = field(default_factory=list)  # (seq, begin, thread) with no end
 
     @property
     def has_releases(self) -> bool:
-        """Release times exist (from marks or a grid), so response != exec."""
-        return self.release_source in ("marks", "grid")
+        """Release times exist (marks, a grid or the wake-up), so response != exec."""
+        return self.release_source in ("marks", "grid", "wake")
 
     def values(self, metric: str) -> list[float]:
         if metric == "exec":
