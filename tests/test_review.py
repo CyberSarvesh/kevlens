@@ -133,3 +133,41 @@ def test_an_unwritable_report_is_not_a_failed_contract(tmp_path, capsys):
     rc = main(["check", str(write(tmp_path, loop(900))), "--json", str(tmp_path / "no" / "dir.json")])
     assert rc == 2
     assert "kevlens: error" in capsys.readouterr().err
+
+
+def _hung_run(tmp_path, hang_until=1_000_000, contract=None):
+    return analyze(load(write(tmp_path, loop(hang_until))),
+                   parse(contract or {"version": 1, "sections": {"loop": {"deadline_us": 1000}}}))
+
+
+def test_a_hung_execution_is_a_miss_in_every_output(tmp_path):
+    from kevlens.report_html import scatter
+    from kevlens.report_machine import to_dict
+
+    r = _hung_run(tmp_path)
+    sr = r.sections[0]
+    assert sr.miss_count == 1 and sr.hung[0][0] == 5
+    d = to_dict(r)["sections"][0]
+    assert d["misses"] == 1 and d["never_finished"] == [{"seq": 5, "us_so_far": 999300.0}]
+    assert any("Never finished: #5" in x and "state RUNNING" in x for x in sr.explanations)
+    assert "never finished" in scatter(sr, r.trace)
+
+
+def test_diff_calls_a_build_that_hangs_a_regression(tmp_path):
+    from kevlens.diff import compare
+
+    base = _hung_run(tmp_path, hang_until=900)
+    new = _hung_run(tmp_path)
+    d = compare(base, new)
+    assert d.regressed
+    assert any("never finished" in x for x in d.sections[0].reasons)
+
+
+def test_a_loop_that_hangs_at_once_is_not_reported_as_never_run(tmp_path):
+    ev = [running(0), {"t": 1, "c": 0, "k": "kl_name", "id": 1, "name": "loop"},
+          {"t": 100, "c": 0, "k": "kl_b", "id": 1, "seq": 0}, running(1_000_000)]
+    r = analyze(load(write(tmp_path, ev)),
+                parse({"version": 1, "sections": {"loop": {"deadline_us": 1000}}}))
+    details = {c.key: c.detail for c in r.sections[0].checks}
+    assert "never finished" in details["min_executions"] and "1 miss(es)" in details["deadline_us"]
+    assert r.sections[0].explanations

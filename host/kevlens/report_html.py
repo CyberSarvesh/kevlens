@@ -64,13 +64,15 @@ def scatter(sr: SectionResult, tr, W=1000, H=240) -> str:
     key = "response" if sec.has_releases else "exec"
     pts = [(tr.rel_us(i.begin) / 1e6, (i.response_us if key == "response" else i.exec_us) or 0, i.missed, i.seq)
            for i in sec.instances]
-    if not pts:
+    begins = {q: b for q, b, _ in sec.unfinished}
+    hung = [(tr.rel_us(begins[q]) / 1e6, age, q) for q, age in sr.hung]
+    if not pts and not hung:
         return ""
     L, R, T, B = 56, 12, 10, 28
-    x0, x1 = 0.0, max(tr.duration_s, max(p[0] for p in pts)) or 1.0
+    x0, x1 = 0.0, max([tr.duration_s] + [p[0] for p in pts]) or 1.0
     dl = sr.contract.deadline_us if sr.contract else None
-    y1 = max(max(p[1] for p in pts), dl or 0) * 1.08 or 1.0
-    y0 = min(0.0, min(p[1] for p in pts))
+    y1 = max([p[1] for p in pts] + [dl or 0]) * 1.08 or 1.0
+    y0 = min([0.0] + [p[1] for p in pts])
     X = lambda x: L + (x - x0) / (x1 - x0) * (W - L - R)
     Y = lambda y: T + (1 - (y - y0) / (y1 - y0)) * (H - T - B)
     o = [f'<svg viewBox="0 0 {W} {H}" width="100%" role="img" aria-label="{key} time per execution">']
@@ -91,6 +93,10 @@ def scatter(sr: SectionResult, tr, W=1000, H=240) -> str:
         if miss:
             o.append(f'<circle cx="{X(x):.1f}" cy="{Y(y):.1f}" r="4" fill="var(--bad)">'
                      f'<title>#{seq} at {x:.4f} s: {y:.1f} µs (missed)</title></circle>')
+    for x, age, seq in hung:       # no response time: drawn at its age, or at the top edge
+        o.append(f'<path d="M{X(x) - 6:.1f} {Y(min(age, y1)) + 10:.1f}l6 -10l6 10z" fill="none" '
+                 f'stroke="var(--bad)" stroke-width="2"><title>#{seq} at {x:.4f} s: never finished, '
+                 f'{age:.0f} µs so far</title></path>')
     o.append(f'<text x="12" y="{T + 8}" transform="rotate(-90 12 {T + 8})" text-anchor="end">µs</text></svg>')
     return "".join(o)
 

@@ -119,7 +119,7 @@ class Section:
     release_marks: dict[int, int] = field(default_factory=dict)  # seq22 -> release (cycles)
     release_source: str = "begin"   # "marks", "grid" or "begin"
     unmarked: int = 0               # executions without a release mark (marks mode)
-    unfinished: list = field(default_factory=list)  # (seq, begin) of executions with no end
+    unfinished: list = field(default_factory=list)  # (seq, begin, thread) with no end
 
     @property
     def has_releases(self) -> bool:
@@ -164,7 +164,7 @@ def collect(tr: Trace) -> dict[int, Section]:
                 sec.threads.add(b["ctx"])
     for (sid, seq), b in open_.items():
         secs[sid].unmatched_begins += 1     # trace ended mid-execution
-        secs[sid].unfinished.append((seq, b["t"]))
+        secs[sid].unfinished.append((seq, b["t"], b.get("ctx")))
     cps = tr.header.cycles_per_sec
     for e in tr.kinds("kl_r"):
         sec = secs.get(e["id"])

@@ -233,7 +233,7 @@ def explain(rr, max_detail: int = 5) -> None:
     tl = None
     for sr in rr.sections:
         misses = sr.misses
-        if not misses:
+        if not misses and not sr.hung:
             continue
         tl = tl or getattr(rr, "timeline", None) or CpuTimeline(rr.trace)
         med = sr.stats["exec"].p50 if "exec" in sr.stats else 0.0
@@ -245,11 +245,32 @@ def explain(rr, max_detail: int = 5) -> None:
             if bd:
                 bds[i.seq] = bd
         sr.breakdowns = bds
-        if not bds:
-            continue
-        causes = Counter(bd.cause for bd in bds.values())
-        summary = ", ".join(f"{n} by {cause_text(c)}" for c, n in causes.most_common())
-        lines = [f"{len(bds)} miss(es): {summary}."]
-        worst = sorted(misses, key=lambda i: -(i.response_us or 0))[:max_detail]
-        lines += [describe(rr.trace, i, bds[i.seq]) for i in worst if i.seq in bds]
+        lines = []
+        if bds:
+            causes = Counter(bd.cause for bd in bds.values())
+            summary = ", ".join(f"{n} by {cause_text(c)}" for c, n in causes.most_common())
+            lines = [f"{len(bds)} miss(es): {summary}."]
+            worst = sorted(misses, key=lambda i: -(i.response_us or 0))[:max_detail]
+            lines += [describe(rr.trace, i, bds[i.seq]) for i in worst if i.seq in bds]
+        if sr.hung:
+            lines.append(f"{len(sr.hung)} execution(s) never finished.")
+            lines += [t for seq, age in sr.hung[:max_detail]
+                      if (t := describe_hung(rr, tl, sr, seq, age, med))]
         sr.explanations = lines
+
+
+def describe_hung(rr, tl, sr, seq: int, age_us: float, median_exec_us: float) -> str | None:
+    """Where an unfinished execution's time went, up to the end of the trace."""
+    from .sections import Instance
+
+    tr = rr.trace
+    begin, thread = next((b, t) for q, b, t in sr.section.unfinished if q == seq)
+    end = tr.t_end
+    inst = Instance(seq, begin, end, thread, tr.us(end - begin),
+                    release=end - tr.cycles(age_us), response_us=age_us)
+    bd = breakdown(tr, tl, inst, median_exec_us, getattr(rr, "waits_of", None))
+    if bd is None:
+        return None
+    last = tr.segments().get(thread, [])
+    state = f" When the trace ends it is in state {last[-1].state}." if last else ""
+    return "Never finished: " + describe(tr, inst, bd) + state

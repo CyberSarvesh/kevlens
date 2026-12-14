@@ -38,6 +38,7 @@ class SectionResult:
     checks: list[Check] = field(default_factory=list)
     explanations: list[str] = field(default_factory=list)
     breakdowns: dict = field(default_factory=dict)   # seq -> explain.Breakdown
+    hung: list = field(default_factory=list)         # (seq, µs so far): never finished, over deadline
 
     @property
     def name(self) -> str:
@@ -56,6 +57,11 @@ class SectionResult:
         if self.contract is None:
             return "INFO"
         return "PASS" if self.passed else "FAIL"
+
+    @property
+    def miss_count(self) -> int:
+        """Deadline misses, including executions that never finished."""
+        return len(self.misses) + len(self.hung)
 
     def worst(self, n: int = 5) -> list[Instance]:
         key = (lambda i: i.response_us) if self.section.has_releases else (lambda i: i.exec_us)
@@ -102,7 +108,7 @@ def overdue(tr: Trace, sec: Section, limit_us: float) -> list[tuple[int, float]]
     over ``limit_us``: (seq, µs so far), longest first. They have no response
     time, but they certainly exceeded the limit, so a hung loop cannot pass."""
     out = []
-    for seq, begin in sec.unfinished:
+    for seq, begin, _ in sec.unfinished:
         start = min(sec.release_marks.get(seq & SEQ22, begin), begin)
         age = tr.us(tr.t_end - start)
         if age > limit_us:
@@ -118,10 +124,11 @@ def _section_checks(tr: Trace, sr: SectionResult) -> None:
         "min_executions", "executions observed", c.min_executions, n, "",
         n >= c.min_executions,
         "" if n >= c.min_executions else
+        f"{len(sec.unfinished)} execution(s) began and never finished" if sec.unfinished else
         "the section ran too rarely to judge; was it instrumented and did tracing cover it?"))
     if c.deadline_us is not None:
-        hung = overdue(tr, sec, c.deadline_us)
-        misses = len(sr.misses) + len(hung)
+        hung = sr.hung = overdue(tr, sec, c.deadline_us)
+        misses = sr.miss_count
         worst = max([i.response_us for i in sec.instances if i.response_us is not None]
                     + [age for _, age in hung], default=None)
         sr.checks.append(Check(
@@ -135,7 +142,7 @@ def _section_checks(tr: Trace, sr: SectionResult) -> None:
         measured = s.get(lim.stat) if s else None
         hung = overdue(tr, sec, lim.value_us) if lim.stat == "max" and lim.metric in ("exec", "response") else []
         if hung and lim.metric == "exec":   # exec counts from begin, not release
-            begins = dict(sec.unfinished)
+            begins = {q: b for q, b, _ in sec.unfinished}
             hung = [(q, tr.us(tr.t_end - begins[q])) for q, _ in hung
                     if tr.us(tr.t_end - begins[q]) > lim.value_us]
         if hung:
@@ -236,7 +243,8 @@ def analyze(tr: Trace, contracts: Contracts | None, allow_drops: bool = False) -
         if s.section.unmatched_begins or s.section.unmatched_ends:
             rr.warnings.append(
                 f"{s.name}: {s.section.unmatched_begins} begin(s) and {s.section.unmatched_ends} "
-                "end(s) without a partner (executions cut off at the trace edges are ignored)")
+                "end(s) without a partner (executions cut off at the trace edges have no "
+                "response time; one already over its limit still fails)")
     if not results:
         rr.warnings.append("no kevlens sections found: instrument the program with kevlens.h")
     from .blocking import assess, find_waits, summarize

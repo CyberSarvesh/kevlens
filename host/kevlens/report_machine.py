@@ -29,7 +29,7 @@ def to_dict(rr: RunResult, worst: int = 10) -> dict:
             "stats_us": {m: s.as_dict() for m, s in sr.stats.items()},
             "checks": [{"key": c.key, "label": c.label, "limit": c.limit, "measured": _r(c.measured),
                         "unit": c.unit, "passed": c.passed, "detail": c.detail} for c in sr.checks],
-            "misses": len(sr.misses),
+            "misses": sr.miss_count,
             "early_starts": sec.early_starts,
             "phase_shifts": [{"seq": p.seq, "t_s": round(p.t_s, 6), "shift_us": round(p.shift_us, 3)}
                              for p in sec.phase_shifts],
@@ -38,6 +38,8 @@ def to_dict(rr: RunResult, worst: int = 10) -> dict:
                        "response_us": _r(i.response_us), "missed": i.missed}
                       for i in sr.worst(worst)],
         }
+        if sr.hung:
+            d["never_finished"] = [{"seq": q, "us_so_far": _r(age)} for q, age in sr.hung]
         if sr.explanations:
             d["explanations"] = sr.explanations
             d["miss_breakdowns"] = [b.as_dict() for b in sr.breakdowns.values()]

@@ -13,7 +13,10 @@ All notable changes to kevlens. The format follows
 
 ### Fixed
 - An execution that never finished was ignored, so a hung loop could pass its
-  contract. It now counts as a miss once it is over the limit.
+  contract. It now counts as a miss once it is over the limit, everywhere: the
+  check, the explanations, the HTML report, the web app and `kevlens diff`,
+  which reported a build that hangs as no worse. In the JSON result `misses`
+  now includes these, and `never_finished` lists them.
 - Contracts with a repeated key or a non-finite limit are rejected.
 - Damaged traces give an error, not a traceback; event fields are type-checked.
 - p99.9 picked one rank too high; a mutex that was locked without waiting

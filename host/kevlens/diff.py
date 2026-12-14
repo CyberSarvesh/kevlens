@@ -137,7 +137,8 @@ def compare(base: RunResult, new: RunResult, threshold_pct: float = 10.0, floor_
         sd = SectionDiff(name, b, n)
         out.append(sd)
         if n is None or not n.section.instances:
-            sd.reasons.append("no longer runs")
+            sd.reasons.append("never finishes: still running at the end of the trace"
+                              if n is not None and n.section.unfinished else "no longer runs")
             continue
         if b is None:
             sd.notes.append("new section, nothing to compare with")
@@ -170,15 +171,17 @@ def compare(base: RunResult, new: RunResult, threshold_pct: float = 10.0, floor_
             if d.regressed:
                 sd.reasons.append(f"{dict(METRICS)[d.metric]} {d.stat} {_fmt(d.base)} → {_fmt(d.new)}"
                                   f" (+{_fmt(d.delta)}" + (f", +{d.pct:.0f}%)" if d.pct is not None else ")"))
-        nb, nn = len(b.misses), len(n.misses)
-        miss_noise = abs(len(ctl.misses) - nb) if ctl is not None else 0
+        nb, nn = b.miss_count, n.miss_count     # hung executions count too
+        miss_noise = abs(ctl.miss_count - nb) if ctl is not None else 0
+        if n.hung and not b.hung and not (ctl is not None and ctl.hung):
+            sd.reasons.append(f"{len(n.hung)} execution(s) never finished (none did before)")
         if nn - nb > max(2, nb * threshold_pct / 100.0, 2 * miss_noise):
             grew = _causes(n) - _causes(b)
             why = ", ".join(f"{c} more by {cause_text(k)}" for k, c in grew.most_common(2))
             sd.reasons.append(f"deadline misses {nb} → {nn}" + (f" ({why})" if why else ""))
         elif nn != nb:
             sd.notes.append(f"deadline misses {nb} → {nn}" +
-                            (f" (the control run of the base build had {len(ctl.misses)})" if ctl is not None else ""))
+                            (f" (the control run of the base build had {ctl.miss_count})" if ctl is not None else ""))
         if ctl is not None and b.status == "PASS" and ctl.status == "FAIL":
             sd.notes.append("the base build itself failed its contract in the control run")
         if b.status == "PASS" and n.status == "FAIL" and (ctl is None or ctl.status == "PASS"):

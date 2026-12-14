@@ -63,9 +63,10 @@ def _section(out, st: Style, rr: RunResult, sr: SectionResult, worst: int) -> No
             body = f"{c.label}: {c.measured} (need ≥ {c.limit})"
         detail = f"  {st.dim(c.detail)}" if c.detail else ""
         print(f"    {mark} {body}{detail}", file=out)
-    if sr.status == "FAIL" and sec.instances and worst:
+    if sr.status == "FAIL" and (sec.instances or sr.hung) and worst:
         key = "response" if sec.has_releases else "exec"
-        print(st.dim(f"      worst {key} times:"), file=out)
+        if sec.instances:
+            print(st.dim(f"      worst {key} times:"), file=out)
         for i in sr.worst(worst):
             val = i.response_us if sec.has_releases else i.exec_us
             extra = ""
