@@ -1,0 +1,10 @@
+# Scenario 9 contract. With a priority-ceiling mutex high_ctrl waits at most
+# for the rest of low_logger's critical section (~3 ms) and passes. With
+# -m none med_hog preempts the lock holder and high_ctrl fails.
+version: 1
+priority_inversion: {max_us: 1000}
+sections:
+  high_ctrl:
+    description: prio 30 on CPU 1, needs the mutex shared with low_logger
+    deadline_us: 5000
+    min_executions: 100
