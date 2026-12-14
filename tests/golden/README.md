@@ -53,3 +53,15 @@ same QEMU target, 2026-12-11; the first run of each mode, 0 dropped events.
 Not cross-checked against `traceprinter`. SHA-256 of the files:
 `c010-timer-tick` `493c7f8f...53f68bc`, `c010-timer-highres`
 `17319b00...f65e09`.
+
+## C-013 and C-014: no instrumentation, and a priority ceiling
+
+Taken with `kevlens run -s 5` on the same QEMU target, 2026-12-14. Not
+cross-checked against `traceprinter`. SHA-256 of the uncompressed exports:
+
+| File | Program | SHA-256 |
+|---|---|---|
+| `c013-bare-no-kevlens-h.jsonl.gz` | `prio_inversion -n 250` built with `-DKEVLENS_DISABLE` | `1c88ac41…8b8efb13` |
+| `c014-ceiling-on.jsonl.gz` | `ceiling -m ceiling -n 250` | `8604e13d…826a4e0` |
+| `c014-ceiling-none.jsonl.gz` | `ceiling -m none -n 250` | `3be598af…b9542a4` |
+

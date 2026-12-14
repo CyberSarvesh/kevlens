@@ -116,6 +116,8 @@ jobs:
           expect 1 c005-preemption 03-preemption
           expect 0 c006-msg-chain-inherit 05-message-chain
           expect 1 c006-msg-chain-fixed 05-message-chain
+          expect 0 c014-ceiling-on 09-priority-ceiling
+          expect 1 c014-ceiling-none 09-priority-ceiling
           kevlens diff tests/golden/c007-healthy-loop-base.jsonl.gz tests/golden/c007-healthy-loop-base-again.jsonl.gz
           [ $? -eq 0 ] || bad=1
           kevlens diff tests/golden/c007-healthy-loop-base.jsonl.gz tests/golden/c007-healthy-loop-w450.jsonl.gz \
