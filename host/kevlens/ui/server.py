@@ -56,6 +56,10 @@ DEMO = [
     ("c007-healthy-loop-base-again", "07-regression", "Regression: base build again",
      "The base build captured again, as the control run."),
     ("c003-healthy-loop-release-marks", None, "Healthy loop on QEMU", "Scenario 1 with release marks (C-003)."),
+    ("c014-ceiling-on", "09-priority-ceiling", "Priority ceiling, two CPUs",
+     "A PTHREAD_PRIO_PROTECT mutex: its holder runs at 30, so the prio 20 thread cannot get in."),
+    ("c014-ceiling-none", "09-priority-ceiling", "Two CPUs, no protocol",
+     "The same program with PTHREAD_PRIO_NONE: the waiter on CPU 1 waits for the prio 20 thread on CPU 0."),
 ]
 
 
