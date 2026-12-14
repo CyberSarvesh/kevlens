@@ -183,6 +183,8 @@ def run_summary(run: Run) -> dict:
                         "unit": ch.unit, "passed": ch.passed, "detail": ch.detail} for ch in sr.checks],
             "summary": sr.explanations[0] if sr.explanations else None,
             "default_seq": default_seq(sr),
+            "hung": [{"seq": q, "us": _r(age), "begin": us({k: b for k, b, _ in sr.section.unfinished}[q])}
+                     for q, age in sr.hung],
             "x": {   # one entry per execution, column-wise
                 "seq": [i.seq for i in ins],
                 "begin": [us(i.begin) for i in ins],

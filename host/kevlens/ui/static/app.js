@@ -80,7 +80,7 @@ function renderRail() {
   if (sum) {
     h += `<h2>Sections</h2>`;
     for (const s of sum.sections) {
-      const n = s.x.seq.length, m = s.x.missed.reduce((a, b) => a + b, 0);
+      const n = s.x.seq.length + s.hung.length, m = s.x.missed.reduce((a, b) => a + b, s.hung.length);
       const st = s.status === "FAIL" ? "fail" : s.status === "PASS" ? "pass" : "info";
       const what = !n ? "never ran" : s.status === "INFO" ? "no contract" : m ? `${m} of ${n} missed` : `${n.toLocaleString()} on time`;
       h += `<button class="pick" data-section="${esc(s.name)}" aria-current="${s.name === S.section}">
@@ -180,7 +180,8 @@ function worstSeq(sec) {
 function headline(sum, sec) {
   const failedRules = sum.rules.filter(r => r.key !== "complete" && !r.passed);
   if (!sec) return { h: sum.passed ? "Every rule passed" : "A run-wide rule failed", lede: "" };
-  const n = sec.x.seq.length, m = sec.x.missed.reduce((a, b) => a + b, 0);
+  const hung = sec.hung.length;
+  const n = sec.x.seq.length + hung, m = sec.x.missed.reduce((a, b) => a + b, hung);
   const resp = sec.stats.response || sec.stats.exec;
   let h;
   if (!n) return { h: `${sec.name} never ran`, lede: "The contract names it, but the trace holds no execution of it." };
@@ -190,6 +191,7 @@ function headline(sum, sec) {
   else h = `${sec.name} met all ${n.toLocaleString()} deadlines`;
   let lede = sec.summary ? sec.summary.replace(/^\d+ miss\(es\): /, "Causes: ") : "";
   if (!m && resp && sec.deadline_us) lede = `Worst response ${fmt(resp.max)} against a ${fmt(sec.deadline_us)} deadline; p99 ${fmt(resp.p99)}.`;
+  if (hung && /miss\(es\)/.test(sec.summary)) lede += ` ${plural(hung, "execution")} never finished.`;
   for (const r of failedRules) {
     if (r.key === "priority_inversion")
       lede += ` ${plural(sum.inversions.count, "priority inversion")}; the worst lasted ${fmt(r.measured)}.`;
@@ -214,6 +216,7 @@ function renderRun() {
       <span class="sub">${useResp ? "response time" : "execution time"} of each run of ${esc(sec.name)}, in trace order. Click one to take it apart.</span></header>
     <div class="overview"><div><div class="strip"><canvas id="strip" aria-label="Response time of every execution"></canvas></div>
       <div class="legend"><span><i style="background:${C.graphite}"></i>on time</span><span><i style="background:${C.deadline}"></i>missed</span>
+      ${sec.hung.length ? `<span style="color:${C.deadline}">△ never finished</span>` : ""}
       ${sec.deadline_us ? `<span><i style="background:none;border-top:2px dashed ${C.deadline};height:0;width:16px"></i>deadline ${fmt(sec.deadline_us)}</span>` : ""}</div></div>
     <div class="stats">${statsTable(sec)}</div></div></section>
     <section class="sheet" id="dissect"><div class="loading" style="padding:20px">Loading execution…</div></section>`;
@@ -273,6 +276,13 @@ const Strip = {
       g.fillStyle = x.missed[i] ? C.deadline : "rgba(91,102,114,.55)";
       g.beginPath(); g.arc(px, py, x.missed[i] ? 2.6 : 2, 0, 7); g.fill();
     }
+    this.hung = [];
+    for (const u of sec.hung) {   // no response time: drawn at its age, or at the top edge
+      const px = X(u.begin), py = Y(Math.min(u.us, vmax));
+      this.hung.push([px, py, u]);
+      g.strokeStyle = C.deadline; g.lineWidth = 2;
+      g.beginPath(); g.moveTo(px - 6, py + 10); g.lineTo(px, py); g.lineTo(px + 6, py + 10); g.closePath(); g.stroke();
+    }
     const si = x.seq.indexOf(S.seq);
     if (si >= 0 && val[si] != null) {
       g.strokeStyle = C.signal; g.lineWidth = 2;
@@ -289,10 +299,17 @@ const Strip = {
     }
     return bd < 400 ? best : null;
   },
+  hungAt(ev) {
+    const r = ev.target.getBoundingClientRect(), mx = ev.clientX - r.left, my = ev.clientY - r.top;
+    const h = (this.hung || []).find(([px, py]) => Math.abs(px - mx) < 9 && my > py - 4 && my < py + 14);
+    return h ? h[2] : null;
+  },
 };
 document.addEventListener("mousemove", ev => {
   if (ev.target.id !== "strip") return;
   const i = Strip.hit(ev), sec = curSection();
+  const u = Strip.hungAt(ev);
+  if (u) return showTip(`<b>#${u.seq}</b> at ${(u.begin / 1e6).toFixed(4)} s<br><span style="color:#FF8A9A">never finished</span>: <span class="num">${fmt(u.us)}</span> so far`, ev);
   if (i == null) return hideTip();
   const x = sec.x;
   showTip(`<b>#${x.seq[i]}</b> at ${(x.begin[i] / 1e6).toFixed(4)} s<br>response <span class="num">${fmt(x.response[i])}</span>, ran <span class="num">${fmt(x.exec[i])}</span>
