@@ -1,6 +1,8 @@
 # Codelab: find and fix a priority inversion on QNX 8.0
 
-**Time:** about 20 minutes. **Level:** you can read C and use a shell.
+**Time:** about 25 minutes. **Level:** you can read C and use a shell.
+
+This lesson is also available as a step-by-step web page: https://sarveshmohite.me/codelab/
 
 You will take a real-time program that sometimes misses its deadline, find out
 from the QNX kernel trace exactly why it is late, fix it with one line, and
