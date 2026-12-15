@@ -19,7 +19,7 @@ kevlens check run.jsonl -c scenarios/04-priority-inversion/kevlens.yaml
 | | `high_ctrl` response p50 / max | Inversions | Verdict |
 |---|---|---|---|
 | `-m none` | 8.25 / 19.03 ms | 227 over 100 µs | **FAIL** (exit 1) |
-| `-m inherit` | 2.83 / 5.87 ms | none | **PASS** (exit 0) |
+| `-m inherit` | 2.83 / 5.87 ms | none | **PASS** (exit 0) on this capture; live reruns see 1 to 4 stray misses, see below |
 
 With `-m none`, the worst execution reads:
 
@@ -34,3 +34,14 @@ With `-m inherit`, the same wait reads "it ran 3308 µs at inherited priority
 Everything in those sentences comes from the kernel trace: the mutex
 address, protocol and owner from the `SYNC_MUTEX_LOCK` call, the priorities
 from thread-state events, and who ran from THRUNNING events.
+
+## Repeat runs (2026-12-15, QEMU x86_64)
+
+The checked-in `-m inherit` capture misses 0 of 250 deadlines. Live reruns on
+the same machine did not always: seven runs missed 1, 1, 4, 1, 1, 1 and 4
+(`kevlens` reported them as "blocked in state MUTEX", and the inversion check
+read 0.0 µs every time). Four `-m none` runs missed 171, 111, 109 and 164, all
+by priority inversion. Inheritance bounds the wait to the holder's critical
+section (about 3 ms); it does not remove it, and QEMU timing depends on the
+host. [docs/CODELAB.md](../../docs/CODELAB.md) shows a contract with
+`allowed_misses` that separates the two cases.

@@ -33,7 +33,10 @@ kevlens ui
 ```
 
 In the first capture a priority 30 thread misses **216 of 250** deadlines.
-The same program with priority inheritance meets all of them.
+The same program with priority inheritance meets all of them in the checked-in
+capture. Live QEMU reruns show a few stray misses (1 to 4 of 250, none caused by
+priority inversion), against 109 to 171 without inheritance; see the
+[codelab](docs/CODELAB.md).
 
 <p align="center"><img src="docs/img/ui-inversion.png" width="880" alt="kevlens ui: execution #194 of high_ctrl drawn as a timing diagram. high (prio 30) is blocked 18.2 ms on a mutex held by low (prio 10), which sits ready while med (prio 20) and devb-eide (prio 21) run; the miss is attributed to priority inversion."></p>
 
@@ -326,7 +329,7 @@ kevlens reported on real runs:
 | 1 | healthy loop | passes its 2 ms period; against a 1 ms deadline, misses are late timer wake-ups |
 | 2 | overload | 101 misses, 89 by long execution |
 | 3 | preemption | 124 misses, 97 by waiting for a CPU, naming the prio 40 thread |
-| 4 | priority inversion | without inheritance: 216 misses, all priority inversion, naming the medium-priority thread; with `PTHREAD_PRIO_INHERIT`: passes, showing the boost |
+| 4 | priority inversion | without inheritance: 216 misses, all priority inversion, naming the medium-priority thread; with `PTHREAD_PRIO_INHERIT`: passes on the checked-in capture, showing the boost; live QEMU reruns miss 1 to 4 of 250, none by inversion |
 | 5 | message-passing chain | client → gateway → worker; a fixed-priority worker channel inverts through two hops (worst wait 45.7 ms) |
 | 6 | stress | CPU, file and message load; prio 40 passes, prio 8 fails blaming the hogs |
 | 7 | regression | base, candidate and control runs; `kevlens diff` flags the slower build only |
