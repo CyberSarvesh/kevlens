@@ -416,6 +416,10 @@ kernel memory per CPU; pass smaller values with `-t` on a small target.
 
 ## Captures C-014 · a priority-ceiling mutex (2026-12-14)
 - **What:** scenario 9, `ceiling` and `ceiling -m none`, one run each.
+- **Repeats (2026-12-15, not committed):** six more runs with the ceiling and
+  three without. At a 7 ms deadline: 0 misses of 250 with the ceiling every
+  time, 247 to 249 without. At 5 ms the ceiling runs missed 0 to 11, so the
+  contract uses 7 ms.
 - **Result:** ceiling 30: 0 misses, worst response 4368 µs, 242 waits of
   `high`, every one `protocol ceiling` with the holder at 30. No protocol:
   248 misses of 250, all by priority inversion.

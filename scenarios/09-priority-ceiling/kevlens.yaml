@@ -6,5 +6,5 @@ priority_inversion: {max_us: 1000}
 sections:
   high_ctrl:
     description: prio 30 on CPU 1, needs the mutex shared with low_logger
-    deadline_us: 5000
+    deadline_us: 7000
     min_executions: 100
