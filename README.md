@@ -406,6 +406,7 @@ it has not been measured on real hardware.
 [Timing contracts](docs/CONTRACTS.md) ·
 [Event schema](docs/EVENT_SCHEMA.md) ·
 [QNX setup](docs/SETUP_QNX.md) ·
+[Codelab: find and fix a priority inversion](docs/CODELAB.md) ·
 [Decision log](docs/DECISIONS.md) ·
 [Changelog](CHANGELOG.md)
 
